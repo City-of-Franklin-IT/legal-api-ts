@@ -131,8 +131,10 @@ Base URL: `/api/v2/legal/traffic-citation`
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET | `/request` | Queue, with derived status and duplicate flags (`searchValue`, `requestType`, `status`) |
-| GET | `/request/:uuid` | One request with offenses and decision history, messages, file list, notifications and possible duplicates |
+| GET | `/request/:uuid` | One request with offenses and decision history, file list, notifications and possible duplicates |
 | PUT | `/request/:uuid/due-date` | Set the payable-by date |
+| POST | `/request/:uuid/cancel` | Cancel the whole request: every offense gets a CANCELLED decision |
+| POST | `/request/:uuid/reopen` | Reopen a cancelled request: its offenses go back to SUBMITTED |
 | POST | `/request/:uuid/notification` | Record the answer to "Ready to notify defendant?" |
 | POST | `/offense/:uuid/decision` | Record a decision (multipart when the court's driving school letter is attached) |
 | GET | `/attachment/:uuid/download` | Download a proof file or letter |

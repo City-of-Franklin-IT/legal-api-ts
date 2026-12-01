@@ -8,13 +8,13 @@ export type RequestType = typeof REQUEST_TYPES[number]
 export const OFFENSE_TYPES = ['WINDOW_TINTED', 'REGISTRATION', 'DRIVERS_LICENSE', 'LIGHT_LAW', 'FINANCIAL_RESPONSIBILITY', 'HANDICAP_PARKING', 'DRIVING_SCHOOL'] as const
 export type OffenseType = typeof OFFENSE_TYPES[number]
 
-export const OUTCOMES = ['SUBMITTED', 'APPROVED', 'NOT_APPROVED', 'REDUCED', 'MORE_INFO', 'NOT_APPROVED_HISTORY', 'NOT_APPROVED_CHARGE'] as const
+export const OUTCOMES = ['SUBMITTED', 'UNDER_REVIEW', 'CANCELLED', 'APPROVED', 'NOT_APPROVED', 'REDUCED', 'MORE_INFO', 'NOT_APPROVED_HISTORY', 'NOT_APPROVED_CHARGE'] as const
 export type Outcome = typeof OUTCOMES[number]
 
 // What the defendant is told about. A row is written each time staff answer "Ready to notify defendant?":
 // NOTIFIED when they say yes (the email phase sends it), PENDING when they save without notifying.
 // The latest row for a request decides whether a notification is still owed.
-export const NOTIFICATION_KINDS = ['MORE_INFO', 'COMPLETED', 'DRIVING_SCHOOL'] as const
+export const NOTIFICATION_KINDS = ['MORE_INFO', 'COMPLETED', 'DRIVING_SCHOOL', 'CANCELLED'] as const
 export type NotificationKind = typeof NOTIFICATION_KINDS[number]
 
 export const NOTIFICATION_STATUSES = ['PENDING', 'NOTIFIED'] as const

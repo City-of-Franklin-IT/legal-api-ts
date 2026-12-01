@@ -31,7 +31,8 @@ export const createNotification = asyncHandler(async (req: Request<{ uuid: strin
   const offenses = await Offense.findAll({ where: { parentId: request.uuid }, attributes: ['outcome'] }) as OffenseRecord[]
 
   const fits =
-    kind === 'DRIVING_SCHOOL' ? request.requestType === 'DRIVING_SCHOOL' && offenses.every(offense => offense.outcome !== 'SUBMITTED') :
+    kind === 'CANCELLED' ? deriveStatus(offenses) === 'CANCELLED' :
+    kind === 'DRIVING_SCHOOL' ? request.requestType === 'DRIVING_SCHOOL' && deriveStatus(offenses) === 'COMPLETED' :
     kind === 'MORE_INFO' ? request.requestType === 'CORRECTABLE' && offenses.some(offense => offense.outcome === 'MORE_INFO') :
     request.requestType === 'CORRECTABLE' && deriveStatus(offenses) === 'COMPLETED'
 

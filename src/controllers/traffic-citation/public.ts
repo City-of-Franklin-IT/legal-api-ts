@@ -17,7 +17,7 @@ type RequesterRecord = Model<Types.RequesterInterface> & Types.RequesterInterfac
 type OffenseRecord = Model<Types.OffenseInterface> & Types.OffenseInterface
 type AttachmentRecord = Model<Types.AttachmentInterface> & Types.AttachmentInterface
 
-const OPEN_FOR_PROOF: Types.Outcome[] = ['SUBMITTED', 'MORE_INFO']
+const OPEN_FOR_PROOF: Types.Outcome[] = ['SUBMITTED', 'UNDER_REVIEW', 'MORE_INFO']
 
 const visibleToRequester = (parentId: string) => ({
   parentId,

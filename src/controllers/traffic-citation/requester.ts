@@ -1,7 +1,8 @@
 import { Op } from 'sequelize'
 import asyncHandler from '@/middleware/async'
 import { ErrorResponse } from '@/utils/errorResponse'
-import { Requester, Offense, Approval, Attachment, Notification } from '@/models/traffic-citation'
+import editorTracking from '@/utils/editorTracking'
+import { sequelize, Requester, Offense, Approval, Attachment, Notification } from '@/models/traffic-citation'
 
 // Types
 import { Request, Response, NextFunction } from 'express'
@@ -15,10 +16,14 @@ type OffenseRecord = Model<Types.OffenseInterface> & Types.OffenseInterface
 const defendantReplied = (offenses: Array<{ outcome: Types.Outcome, Approvals: Array<{ outcome: Types.Outcome }> }>): boolean =>
   offenses.some(offense => offense.outcome === 'SUBMITTED' && offense.Approvals.slice(-1)[0]?.outcome === 'MORE_INFO')
 
-export type RequestStatus = 'NEEDS_REVIEW' | 'MORE_INFO' | 'COMPLETED'
+export type RequestStatus = 'SUBMITTED' | 'UNDER_REVIEW' | 'MORE_INFO' | 'COMPLETED' | 'CANCELLED'
 
+// Anything still waiting on staff comes first (Under review once staff have started on any part, Submitted before that),
+// then anything waiting on the defendant. A request is Cancelled only when every offense is (cancelling is for the whole request).
 export const deriveStatus = (offenses: Array<Pick<Types.OffenseInterface, 'outcome'>>): RequestStatus => {
-  if(offenses.some(offense => offense.outcome === 'SUBMITTED')) return 'NEEDS_REVIEW'
+  if(offenses.length > 0 && offenses.every(offense => offense.outcome === 'CANCELLED')) return 'CANCELLED'
+  if(offenses.some(offense => offense.outcome === 'UNDER_REVIEW')) return 'UNDER_REVIEW'
+  if(offenses.some(offense => offense.outcome === 'SUBMITTED')) return 'SUBMITTED'
   if(offenses.some(offense => offense.outcome === 'MORE_INFO')) return 'MORE_INFO'
 
   return 'COMPLETED'
@@ -137,4 +142,57 @@ export const setDueDate = asyncHandler(async (req: Request<{ uuid: string }, {},
   await request.update({ dueDate })
 
   res.status(200).json({ success: true, data: { dueDate: request.dueDate } })
+})
+
+//@desc    Cancel the whole request: every offense that is not already cancelled gets a CANCELLED decision (a history row each),
+//         all in one transaction. Cancelling clears the amount and the More info note on the offense, the history keeps them.
+//@route   POST /api/v2/legal/traffic-citation/request/:uuid/cancel
+//@access  citation.admin
+export const cancelRequest = asyncHandler(async (req: Request<{ uuid: string }>, res: Response<ControllerResponse & { data: { status: RequestStatus } }>, next: NextFunction) => {
+  const request = await Requester.findOne({ where: { uuid: req.params.uuid } }) as RequesterRecord | null
+
+  if(!request) {
+    return next(new ErrorResponse(`Unable to find request by uuid ${ req.params.uuid }`, 404))
+  }
+
+  const offenses = await Offense.findAll({ where: { parentId: request.uuid } }) as OffenseRecord[]
+  const { updatedBy } = editorTracking(req)
+
+  await sequelize.transaction(async (transaction) => {
+    for(const offense of offenses.filter(offense => offense.outcome !== 'CANCELLED')) {
+      await Approval.create({ parentId: offense.uuid, outcome: 'CANCELLED', amount: null, comment: null, createdBy: updatedBy } as Types.ApprovalInterface, { transaction })
+      await offense.update({ outcome: 'CANCELLED', amount: null, staffNote: null, updatedBy }, { transaction })
+    }
+  })
+
+  res.status(200).json({ success: true, data: { status: 'CANCELLED' } })
+})
+
+//@desc    Reopen a cancelled request: every cancelled offense goes back to SUBMITTED (a history row each), in one transaction
+//@route   POST /api/v2/legal/traffic-citation/request/:uuid/reopen
+//@access  citation.admin
+export const reopenRequest = asyncHandler(async (req: Request<{ uuid: string }>, res: Response<ControllerResponse & { data: { status: RequestStatus } }>, next: NextFunction) => {
+  const request = await Requester.findOne({ where: { uuid: req.params.uuid } }) as RequesterRecord | null
+
+  if(!request) {
+    return next(new ErrorResponse(`Unable to find request by uuid ${ req.params.uuid }`, 404))
+  }
+
+  const offenses = await Offense.findAll({ where: { parentId: request.uuid } }) as OffenseRecord[]
+  const cancelled = offenses.filter(offense => offense.outcome === 'CANCELLED')
+
+  if(cancelled.length === 0) {
+    return next(new ErrorResponse('This request is not cancelled', 409))
+  }
+
+  const { updatedBy } = editorTracking(req)
+
+  await sequelize.transaction(async (transaction) => {
+    for(const offense of cancelled) {
+      await Approval.create({ parentId: offense.uuid, outcome: 'SUBMITTED', amount: null, comment: null, createdBy: updatedBy } as Types.ApprovalInterface, { transaction })
+      await offense.update({ outcome: 'SUBMITTED', updatedBy }, { transaction })
+    }
+  })
+
+  res.status(200).json({ success: true, data: { status: 'SUBMITTED' } })
 })

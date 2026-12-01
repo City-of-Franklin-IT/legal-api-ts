@@ -16,10 +16,10 @@ type OffenseRecord = Model<Types.OffenseInterface> & Types.OffenseInterface
 const CORRECTABLE_OUTCOMES: Types.Outcome[] = ['APPROVED', 'NOT_APPROVED', 'MORE_INFO']
 
 const allowedOutcomes = (offenseType: Types.OffenseType): Types.Outcome[] => {
-  if(offenseType === 'DRIVING_SCHOOL') return ['SUBMITTED', 'APPROVED', 'NOT_APPROVED_HISTORY', 'NOT_APPROVED_CHARGE']
-  if(offenseType === 'REGISTRATION') return ['SUBMITTED', ...CORRECTABLE_OUTCOMES, 'REDUCED']
+  if(offenseType === 'DRIVING_SCHOOL') return ['SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'NOT_APPROVED_HISTORY', 'NOT_APPROVED_CHARGE']
+  if(offenseType === 'REGISTRATION') return ['SUBMITTED', 'UNDER_REVIEW', ...CORRECTABLE_OUTCOMES, 'REDUCED']
 
-  return ['SUBMITTED', ...CORRECTABLE_OUTCOMES]
+  return ['SUBMITTED', 'UNDER_REVIEW', ...CORRECTABLE_OUTCOMES]
 }
 
 const OWES_MONEY: Types.Outcome[] = ['NOT_APPROVED', 'REDUCED']
@@ -39,6 +39,10 @@ export const createDecision = asyncHandler(async (req: Request<{ uuid: string },
 
   if(!offense) {
     return next(new ErrorResponse(`Unable to find offense by uuid ${ req.params.uuid }`, 404))
+  }
+
+  if(offense.outcome === 'CANCELLED') {
+    return next(new ErrorResponse('This request was cancelled. Reopen it before changing a decision', 409))
   }
 
   if(file && offense.offenseType !== 'DRIVING_SCHOOL') {
