@@ -29,6 +29,9 @@ export const deriveStatus = (offenses: Array<Pick<Types.OffenseInterface, 'outco
   return 'COMPLETED'
 }
 
+// A cancelled request is out of play, so it is neither flagged as a possible duplicate nor counted as one for another request
+const isCancelled = (offenses: Array<Pick<Types.OffenseInterface, 'outcome'>>): boolean => deriveStatus(offenses) === 'CANCELLED'
+
 type MatchFields = Pick<Types.RequesterInterface, 'uuid' | 'citationNumber' | 'licenseState' | 'licenseNumber'>
 
 const clean = (value: string | null | undefined) => (value ?? '').trim().toLowerCase()
@@ -44,7 +47,7 @@ const isDuplicateOf = (a: MatchFields, b: MatchFields) => {
   return sameCitation || sameLicense
 }
 
-//@desc    Staff queue: requests with their derived status and duplicate flag (no license, DOB or phone)
+//@desc    Staff queue: requests with their derived status and duplicate flag (no license, DOB or phone). Cancelled requests are never flagged or counted as duplicates.
 //@route   GET /api/v2/legal/traffic-citation/request?searchValue=&requestType=&status=
 //@access  citation.admin
 export const getRequests = asyncHandler(async (req: Request<{}, {}, {}, { searchValue?: string, requestType?: string, status?: string }>, res: Response) => {
@@ -74,7 +77,10 @@ export const getRequests = asyncHandler(async (req: Request<{}, {}, {}, { search
   }) as Array<RequesterRecord & { Offenses: Array<OffenseRecord & { Approvals: Array<{ outcome: Types.Outcome }> }> }>
 
   // Duplicates are checked against every request, not just the filtered ones
-  const everyone = await Requester.findAll({ attributes: ['uuid', 'citationNumber', 'licenseState', 'licenseNumber'] }) as RequesterRecord[]
+  const everyone = await Requester.findAll({
+    attributes: ['uuid', 'citationNumber', 'licenseState', 'licenseNumber'],
+    include: [{ model: Offense, attributes: ['outcome'] }]
+  }) as Array<RequesterRecord & { Offenses: OffenseRecord[] }>
 
   const data = requests
     .map(request => ({
@@ -87,7 +93,7 @@ export const getRequests = asyncHandler(async (req: Request<{}, {}, {}, { search
       createdAt: request.createdAt,
       status: deriveStatus(request.Offenses),
       offenses: request.Offenses.map(({ offenseType, outcome }) => ({ offenseType, outcome })),
-      duplicate: everyone.some(other => isDuplicateOf(request, other)),
+      duplicate: !isCancelled(request.Offenses) && everyone.some(other => !isCancelled(other.Offenses) && isDuplicateOf(request, other)),
       replied: defendantReplied(request.Offenses)
     }))
     .filter(request => !status || request.status === status)
@@ -120,8 +126,8 @@ export const getRequest = asyncHandler(async (req: Request<{ uuid: string }>, re
     order: [['createdAt', 'desc']]
   }) as Array<RequesterRecord & { Offenses: OffenseRecord[] }>
 
-  const duplicates = others
-    .filter(other => isDuplicateOf(request, other))
+  const duplicates = (isCancelled(request.Offenses) ? [] : others)
+    .filter(other => !isCancelled(other.Offenses) && isDuplicateOf(request, other))
     .map(other => ({ uuid: other.uuid, requestType: other.requestType, createdAt: other.createdAt, status: deriveStatus(other.Offenses) }))
 
   res.status(200).json({ success: true, data: { request, duplicates } })
