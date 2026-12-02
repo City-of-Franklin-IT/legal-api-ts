@@ -9,6 +9,7 @@ import { Request, Response, NextFunction } from 'express'
 import { Model } from 'sequelize'
 import { ControllerResponse } from '@/controllers/types'
 import * as Types from '@/models/traffic-citation/types'
+import { isRequestNumber, normalizeRequestNumber } from '@/utils/requestNumber'
 
 type RequesterRecord = Model<Types.RequesterInterface> & Types.RequesterInterface
 type OffenseRecord = Model<Types.OffenseInterface> & Types.OffenseInterface
@@ -105,11 +106,11 @@ export const getRequests = asyncHandler(async (req: Request<{}, {}, {}, { search
 })
 
 //@desc    Staff review: full request, offenses with decision history, attachment metadata, possible duplicates
-//@route   GET /api/v2/legal/traffic-citation/request/:uuid
+//@route   GET /api/v2/legal/traffic-citation/request/:uuid  (the id can also be the request number, 2026-K7M2)
 //@access  citation.admin
 export const getRequest = asyncHandler(async (req: Request<{ uuid: string }>, res: Response, next: NextFunction) => {
   const request = await Requester.findOne({
-    where: { uuid: req.params.uuid },
+    where: isRequestNumber(req.params.uuid) ? { requestNumber: normalizeRequestNumber(req.params.uuid) } : { uuid: req.params.uuid },
     order: [[Offense, 'id', 'asc'], [Offense, Approval, 'createdAt', 'asc'], [Attachment, 'createdAt', 'asc'], [Notification, 'id', 'asc']],
     include: [
       { model: Offense, include: [{ model: Approval }] },
@@ -124,14 +125,14 @@ export const getRequest = asyncHandler(async (req: Request<{ uuid: string }>, re
 
   const others = await Requester.findAll({
     where: { uuid: { [Op.ne]: request.uuid } },
-    attributes: ['uuid', 'requestType', 'citationNumber', 'licenseState', 'licenseNumber', 'createdAt'],
+    attributes: ['uuid', 'requestNumber', 'requestType', 'citationNumber', 'licenseState', 'licenseNumber', 'createdAt'],
     include: [{ model: Offense, attributes: ['outcome'] }],
     order: [['createdAt', 'desc']]
   }) as Array<RequesterRecord & { Offenses: OffenseRecord[] }>
 
   const duplicates = (isCancelled(request.Offenses) ? [] : others)
     .filter(other => !isCancelled(other.Offenses) && isDuplicateOf(request, other))
-    .map(other => ({ uuid: other.uuid, requestType: other.requestType, createdAt: other.createdAt, status: deriveStatus(other.Offenses) }))
+    .map(other => ({ uuid: other.uuid, requestNumber: other.requestNumber, requestType: other.requestType, createdAt: other.createdAt, status: deriveStatus(other.Offenses) }))
 
   res.status(200).json({ success: true, data: { request, duplicates } })
 })
