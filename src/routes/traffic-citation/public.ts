@@ -15,7 +15,7 @@ router
   .post(submissionLimiter, createRequest)
 
 router
-  .route('/request/:uuid/verify')
+  .route('/request/:id/verify')
   .post(verifyIpLimiter, verifyRequestLimiter, verifyRequest)
 
 // Tier B: everything below requires the short-lived requester token

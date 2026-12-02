@@ -115,7 +115,7 @@ Base URL: `/api/v2/legal/traffic-citation`
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | POST | `/public/request` | Create a request with its offenses |
-| POST | `/public/request/:uuid/verify` | Confirm email and phone, returns a 20-minute token for that request |
+| POST | `/public/request/:id/verify` | Confirm email and phone, returns a 20-minute token for that request. `:id` is the request number (`2026-K7M2`) or the uuid |
 
 **Public, requester token** (`Authorization: Bearer <token>`)
 

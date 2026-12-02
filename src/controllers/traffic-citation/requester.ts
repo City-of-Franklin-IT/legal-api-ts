@@ -62,14 +62,15 @@ export const getRequests = asyncHandler(async (req: Request<{}, {}, {}, { search
         { firstName: { [Op.like]: search } },
         { lastName: { [Op.like]: search } },
         { email: { [Op.like]: search } },
-        { citationNumber: { [Op.like]: search } }
+        { citationNumber: { [Op.like]: search } },
+        { requestNumber: { [Op.like]: search } }
       ]
     })
   }
 
   const requests = await Requester.findAll({
     where,
-    attributes: ['uuid', 'requestType', 'firstName', 'lastName', 'email', 'citationNumber', 'licenseState', 'licenseNumber', 'createdAt'],
+    attributes: ['uuid', 'requestNumber', 'requestType', 'firstName', 'lastName', 'email', 'citationNumber', 'licenseState', 'licenseNumber', 'courtDate', 'createdAt'],
     include: [
       { model: Offense, attributes: ['offenseType', 'outcome'], include: [{ model: Approval, attributes: ['outcome'] }] }
     ],
@@ -85,11 +86,13 @@ export const getRequests = asyncHandler(async (req: Request<{}, {}, {}, { search
   const data = requests
     .map(request => ({
       uuid: request.uuid,
+      requestNumber: request.requestNumber,
       requestType: request.requestType,
       firstName: request.firstName,
       lastName: request.lastName,
       email: request.email,
       citationNumber: request.citationNumber,
+      courtDate: request.courtDate,
       createdAt: request.createdAt,
       status: deriveStatus(request.Offenses),
       offenses: request.Offenses.map(({ offenseType, outcome }) => ({ offenseType, outcome })),

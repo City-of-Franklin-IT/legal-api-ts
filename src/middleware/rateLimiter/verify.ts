@@ -14,10 +14,10 @@ export const verifyIpLimiter = rateLimit({
   message: { success: false, error: 'Too many attempts, please try again later or call the court.' }
 })
 
-// Per request uuid from any IP, so guessing one request's email/phone can't be spread across addresses
+// Per request (its number or uuid, as typed in the link) from any IP, so guessing one request's email/phone can't be spread across addresses
 export const verifyRequestLimiter = rateLimit({
   windowMs: WINDOW_MS,
   limit: 5,
-  keyGenerator: (req: Request) => `verify:${ req.params.uuid }`,
+  keyGenerator: (req: Request) => `verify:${ (req.params.id ?? '').toUpperCase() }`,
   message: { success: false, error: 'Too many attempts, please try again later or call the court.' }
 })

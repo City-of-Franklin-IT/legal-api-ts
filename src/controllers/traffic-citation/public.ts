@@ -3,6 +3,7 @@ import { Op } from 'sequelize'
 import asyncHandler from '@/middleware/async'
 import { ErrorResponse } from '@/utils/errorResponse'
 import { signRequesterToken } from '@/utils/requesterToken'
+import { generateRequestNumber, isRequestNumber, normalizeRequestNumber } from '@/utils/requestNumber'
 import detectFileType from '@/utils/detectFileType'
 import cleanFileName from '@/utils/cleanFileName'
 import { sequelize, Requester, Offense, Approval, Attachment } from '@/models/traffic-citation'
@@ -34,24 +35,44 @@ const normalizePhone = (value: string) => {
 
 type CreateBody = Types.RequesterCreateInterface & { offenses?: Types.OffenseType[] }
 
+// A calendar date as the form sends it (YYYY-MM-DD) that really exists
+const isCalendarDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value
+
+// A request number nobody has yet. 32^4 per year is plenty, but two requests can still draw the same one, so check.
+const newRequestNumber = async () => {
+  for(let attempt = 0; attempt < 10; attempt++) {
+    const requestNumber = generateRequestNumber()
+
+    if(!await Requester.findOne({ where: { requestNumber }, attributes: ['id'] })) return requestNumber
+  }
+
+  throw new ErrorResponse('Unable to create a request number, please try again', 500)
+}
+
 //@desc    Initial public submission. Creates the request and its offenses; returns a short-lived token and the offense uuids so proof can be uploaded.
 //@route   POST /api/v2/legal/traffic-citation/public/request
 //@access  Public (rate limited)
 export const createRequest = asyncHandler(async (req: Request<{}, {}, CreateBody>, res: Response, next: NextFunction) => {
-  const { requestType, firstName, lastName, email, phone, citationNumber, licenseNumber, licenseState, dob, offenses } = req.body
+  const { requestType, firstName, lastName, email, phone, citationNumber, licenseNumber, licenseState, dob, courtDate, offenses } = req.body
 
   if(!citationNumber && !(licenseNumber && licenseState && dob)) {
     return next(new ErrorResponse('A citation number, or a license number, state and date of birth, is required', 400))
   }
 
+  // The court date is optional (the person may not know it); when given it must be a real date
+  if(courtDate && !isCalendarDate(courtDate)) {
+    return next(new ErrorResponse('The court date must be a valid date (YYYY-MM-DD)', 400))
+  }
+
   const offenseTypes: Types.OffenseType[] = requestType === 'DRIVING_SCHOOL' ? ['DRIVING_SCHOOL'] : offenses!
 
   const uuid = randomUUID()
+  const requestNumber = await newRequestNumber()
   const token = signRequesterToken(uuid)
 
   const created = await sequelize.transaction(async (transaction) => {
     const requester = await Requester.create({
-      uuid, requestType, citationNumber, firstName, lastName, email, phone, licenseNumber, licenseState, dob
+      uuid, requestNumber, requestType, citationNumber, firstName, lastName, email, phone, licenseNumber, licenseState, dob, courtDate: courtDate || null
     } as Types.RequesterInterface, { transaction }) as RequesterRecord
 
     const offenses: OffenseRecord[] = []
@@ -67,6 +88,7 @@ export const createRequest = asyncHandler(async (req: Request<{}, {}, CreateBody
     success: true,
     data: {
       uuid: created.requester.uuid,
+      requestNumber: created.requester.requestNumber,
       token,
       offenses: created.offenses.map(({ uuid, offenseType }) => ({ uuid, offenseType }))
     }
@@ -74,12 +96,14 @@ export const createRequest = asyncHandler(async (req: Request<{}, {}, CreateBody
 })
 
 //@desc    The defendant proves it is their request by confirming email and phone; returns a short-lived token
-//@route   POST /api/v2/legal/traffic-citation/public/request/:uuid/verify
+//@route   POST /api/v2/legal/traffic-citation/public/request/:id/verify   (:id is the request number, or the uuid)
 //@access  Public (rate limited per IP and per request)
-export const verifyRequest = asyncHandler(async (req: Request<{ uuid: string }, {}, { email: string, phone: string }>, res: Response, next: NextFunction) => {
+export const verifyRequest = asyncHandler(async (req: Request<{ id: string }, {}, { email: string, phone: string }>, res: Response, next: NextFunction) => {
   const { email, phone } = req.body
 
-  const requester = await Requester.findOne({ where: { uuid: req.params.uuid } }) as RequesterRecord | null
+  // The link carries the request number (2026-K7M2); a uuid still works so links made before request numbers keep working
+  const where = isRequestNumber(req.params.id) ? { requestNumber: normalizeRequestNumber(req.params.id) } : { uuid: req.params.id }
+  const requester = await Requester.findOne({ where }) as RequesterRecord | null
 
   const matches = !!requester &&
     requester.email.trim().toLowerCase() === email.trim().toLowerCase() &&
@@ -107,6 +131,7 @@ export const getMe = asyncHandler(async (req: Request, res: Response) => {
     success: true,
     data: {
       uuid: requester.uuid,
+      requestNumber: requester.requestNumber,
       requestType: requester.requestType,
       firstName: requester.firstName,
       lastName: requester.lastName,

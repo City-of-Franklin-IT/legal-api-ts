@@ -18,6 +18,8 @@ export default (sequelize: Sequelize, dataTypes: typeof DataTypes) => {
     declare licenseState: string | null
     declare dob: string | null
     declare dueDate: string | null
+    declare courtDate: string | null
+    declare requestNumber: string | null
     declare uuid: string
     declare createdAt: Date
     declare updatedAt: Date
@@ -73,6 +75,12 @@ export default (sequelize: Sequelize, dataTypes: typeof DataTypes) => {
     },
     dueDate: {
       type: dataTypes.DATEONLY
+    },
+    courtDate: {
+      type: dataTypes.DATEONLY
+    },
+    requestNumber: {
+      type: dataTypes.STRING(9)
     },
     createdAt: {
       type: dataTypes.DATE,

@@ -32,6 +32,8 @@ export interface RequesterInterface {
   licenseState: string | null
   dob: string | null
   dueDate: string | null
+  courtDate: string | null
+  requestNumber: string | null
   uuid: string
   createdAt: Date
   updatedAt: Date
@@ -78,7 +80,7 @@ export interface AttachmentInterface extends BaseInterface {
   isInternal: boolean | null
 }
 
-export type RequesterCreateInterface = Pick<RequesterInterface, 'requestType' | 'citationNumber' | 'firstName' | 'lastName' | 'email' | 'phone' | 'licenseNumber' | 'licenseState' | 'dob'>
+export type RequesterCreateInterface = Pick<RequesterInterface, 'requestType' | 'citationNumber' | 'firstName' | 'lastName' | 'email' | 'phone' | 'licenseNumber' | 'licenseState' | 'dob' | 'courtDate'>
 
 export interface DatabaseInterface {
   sequelize: Sequelize
