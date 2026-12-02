@@ -78,6 +78,7 @@ export interface AttachmentInterface extends BaseInterface {
   attachment: Buffer
   caption: string | null
   isInternal: boolean | null
+  sharedWithRequester: boolean | null
 }
 
 export type RequesterCreateInterface = Pick<RequesterInterface, 'requestType' | 'citationNumber' | 'firstName' | 'lastName' | 'email' | 'phone' | 'licenseNumber' | 'licenseState' | 'dob' | 'courtDate'>

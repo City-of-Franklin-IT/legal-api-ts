@@ -99,6 +99,7 @@ export const createDecision = asyncHandler(async (req: Request<{ uuid: string },
         attachment: file.buffer,
         caption: cleanComment,
         isInternal: true,
+        sharedWithRequester: true, // the court's letter is meant for the defendant, who reads it on the status page
         createdBy: updatedBy,
         updatedBy
       } as Types.AttachmentInterface, { transaction })

@@ -20,9 +20,10 @@ type AttachmentRecord = Model<Types.AttachmentInterface> & Types.AttachmentInter
 
 const OPEN_FOR_PROOF: Types.Outcome[] = ['SUBMITTED', 'UNDER_REVIEW', 'MORE_INFO']
 
+// The defendant's own proof, plus the court's letters that were shared with them (staff uploads are internal otherwise)
 const visibleToRequester = (parentId: string) => ({
   parentId,
-  isInternal: { [Op.or]: [false, null] }
+  [Op.or]: [{ isInternal: { [Op.or]: [false, null] } }, { sharedWithRequester: true }]
 })
 
 const digits = (value: string) => value.replace(/\D/g, '')
@@ -146,7 +147,7 @@ export const getMe = asyncHandler(async (req: Request, res: Response) => {
         staffNote: offense.outcome === 'MORE_INFO' ? offense.staffNote : null,
         attachments: attachments
           .filter(attachment => attachment.offenseUuid === offense.uuid)
-          .map(({ uuid, fileName, fileSize, createdAt }) => ({ uuid, fileName, fileSize, createdAt }))
+          .map(({ uuid, fileName, fileSize, createdAt, isInternal }) => ({ uuid, fileName, fileSize, createdAt, fromCourt: !!isInternal }))
       }))
     }
   })
@@ -163,7 +164,7 @@ export const getAttachments = asyncHandler(async (req: Request, res: Response) =
 
   res.status(200).json({
     success: true,
-    data: attachments.map(({ uuid, offenseUuid, fileName, contentType, fileSize, createdAt }) => ({ uuid, offenseUuid, fileName, contentType, fileSize, createdAt }))
+    data: attachments.map(({ uuid, offenseUuid, fileName, contentType, fileSize, createdAt, isInternal }) => ({ uuid, offenseUuid, fileName, contentType, fileSize, createdAt, fromCourt: !!isInternal }))
   })
 })
 
