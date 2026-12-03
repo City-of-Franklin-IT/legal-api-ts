@@ -34,9 +34,25 @@ export interface RequesterInterface {
   dueDate: string | null
   courtDate: string | null
   requestNumber: string | null
+  /** The request_group this request is linked to (NULL = not linked, a group of one) */
+  groupId: string | null
   uuid: string
   createdAt: Date
   updatedAt: Date
+}
+
+// Links a driving school request and a correctable request for the same citation (made at submission or by staff).
+// Each member keeps its own uuid and request number; the group has its own number, one payable-by date and one notification.
+export interface RequestGroupInterface {
+  id: number
+  groupNumber: string
+  primaryId: string | null
+  dueDate: string | null
+  uuid: string
+  createdAt: Date
+  createdBy: string | null
+  updatedAt: Date
+  updatedBy: string | null
 }
 
 export interface OffenseInterface {
@@ -57,6 +73,7 @@ export interface NotificationInterface extends Omit<BaseInterface, 'updatedBy' |
   parentId: string
   kind: NotificationKind
   status: NotificationStatus
+  groupId: string | null
 }
 
 // Append-only history of staff decisions; parentId is the offense uuid
@@ -86,6 +103,7 @@ export type RequesterCreateInterface = Pick<RequesterInterface, 'requestType' | 
 export interface DatabaseInterface {
   sequelize: Sequelize
   Requester: ModelStatic<Model<RequesterInterface>>
+  RequestGroup: ModelStatic<Model<RequestGroupInterface>>
   Offense: ModelStatic<Model<OffenseInterface>>
   Approval: ModelStatic<Model<ApprovalInterface>>
   Notification: ModelStatic<Model<NotificationInterface>>

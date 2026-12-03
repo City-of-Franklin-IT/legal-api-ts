@@ -5,6 +5,7 @@ import * as Types from './types'
 
 // Models
 import RequesterModel from './Requester'
+import RequestGroupModel from './RequestGroup'
 import OffenseModel from './Offense'
 import ApprovalModel from './Approval'
 import NotificationModel from './Notification'
@@ -19,6 +20,7 @@ const cfg = config as ConfigInterface
 const db = {
   sequelize: {} as Sequelize,
   Requester: {} as ModelStatic<Model<Types.RequesterInterface>>,
+  RequestGroup: {} as ModelStatic<Model<Types.RequestGroupInterface>>,
   Offense: {} as ModelStatic<Model<Types.OffenseInterface>>,
   Approval: {} as ModelStatic<Model<Types.ApprovalInterface>>,
   Notification: {} as ModelStatic<Model<Types.NotificationInterface>>,
@@ -40,6 +42,7 @@ db.sequelize = new Sequelize(dbPath.database, dbPath.username, dbPath.password, 
 ;(db.sequelize as unknown as { connectionManager: { refreshTypeParser: (types: unknown) => void } }).connectionManager.refreshTypeParser(mssqlTypes)
 
 db.Requester = RequesterModel(db.sequelize, DataTypes)
+db.RequestGroup = RequestGroupModel(db.sequelize, DataTypes)
 db.Offense = OffenseModel(db.sequelize, DataTypes)
 db.Approval = ApprovalModel(db.sequelize, DataTypes)
 db.Notification = NotificationModel(db.sequelize, DataTypes)
@@ -53,6 +56,7 @@ Object.keys(db).forEach(modelName => {
 
 export const sequelize = db.sequelize
 export const Requester = db.Requester
+export const RequestGroup = db.RequestGroup
 export const Offense = db.Offense
 export const Approval = db.Approval
 export const Notification = db.Notification
