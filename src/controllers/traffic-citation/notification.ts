@@ -1,7 +1,8 @@
 import asyncHandler from '@/middleware/async'
 import { ErrorResponse } from '@/utils/errorResponse'
 import editorTracking from '@/utils/editorTracking'
-import { Requester, Offense, Notification } from '@/models/traffic-citation'
+import { Notification } from '@/models/traffic-citation'
+import { resolveRequest, offensesOf } from '@/utils/requestGroup'
 import { deriveStatus } from './requester'
 
 // Types
@@ -10,38 +11,43 @@ import { Model } from 'sequelize'
 import { ControllerResponse } from '@/controllers/types'
 import * as Types from '@/models/traffic-citation/types'
 
-type RequesterRecord = Model<Types.RequesterInterface> & Types.RequesterInterface
-type OffenseRecord = Model<Types.OffenseInterface> & Types.OffenseInterface
 type NotificationRecord = Model<Types.NotificationInterface> & Types.NotificationInterface
 
-//@desc    Record the answer to "Ready to notify defendant?": NOTIFIED (yes, the email phase sends it) or PENDING (saved without
-//         notifying, so staff are reminded in the queue). The latest row for a request decides whether one is still owed.
+//@desc    Record the answer to "Ready to notify defendant?": NOTIFIED (yes, the email phase sends it) or PENDING. For a linked
+//         group the row carries the group's id, and it is only accepted once every offense in the group has been reviewed.
 //         The kind must match where the request stands, so a row can never claim something that did not happen.
 //@route   POST /api/v2/legal/traffic-citation/request/:uuid/notification
 //@access  citation.admin
 export const createNotification = asyncHandler(async (req: Request<{ uuid: string }, {}, { kind?: Types.NotificationKind, status?: Types.NotificationStatus }>, res: Response<ControllerResponse & { data: Types.NotificationInterface }>, next: NextFunction) => {
   const { kind, status } = req.body
 
-  const request = await Requester.findOne({ where: { uuid: req.params.uuid } }) as RequesterRecord | null
+  const found = await resolveRequest(req.params.uuid)
 
-  if(!request) {
+  if(!found) {
     return next(new ErrorResponse(`Unable to find request by uuid ${ req.params.uuid }`, 404))
   }
 
-  const offenses = await Offense.findAll({ where: { parentId: request.uuid }, attributes: ['outcome'] }) as OffenseRecord[]
+  const { requester: request, group, members } = found
+  const offenses = await offensesOf(members)
+  const standing = deriveStatus(offenses)
 
+  // The defendant is told once, when every offense (in every linked request) has been reviewed: nothing is owed while any
+  // offense is still Submitted or Under review. deriveStatus puts those first, so a COMPLETED or MORE_INFO standing means none is.
   const fits =
-    kind === 'CANCELLED' ? deriveStatus(offenses) === 'CANCELLED' :
-    kind === 'DRIVING_SCHOOL' ? request.requestType === 'DRIVING_SCHOOL' && deriveStatus(offenses) === 'COMPLETED' :
-    kind === 'MORE_INFO' ? request.requestType === 'CORRECTABLE' && offenses.some(offense => offense.outcome === 'MORE_INFO') :
-    request.requestType === 'CORRECTABLE' && deriveStatus(offenses) === 'COMPLETED'
+    kind === 'CANCELLED' ? standing === 'CANCELLED' :
+    kind === 'DRIVING_SCHOOL' ? !group && request.requestType === 'DRIVING_SCHOOL' && standing === 'COMPLETED' :
+    kind === 'MORE_INFO' ? (!group ? request.requestType === 'CORRECTABLE' : true) && standing === 'MORE_INFO' :
+    (!group ? request.requestType === 'CORRECTABLE' : true) && standing === 'COMPLETED'
 
   if(!fits) {
-    return next(new ErrorResponse(`A ${ kind } notification does not fit where this request stands`, 409))
+    const waiting = standing === 'SUBMITTED' || standing === 'UNDER_REVIEW'
+
+    return next(new ErrorResponse(waiting ? 'Part of this request is still waiting on staff. The defendant is notified once everything has been reviewed' : `A ${ kind } notification does not fit where this request stands`, 409))
   }
 
   const notification = await Notification.create({
     parentId: request.uuid,
+    groupId: group?.uuid ?? null,
     kind,
     status,
     createdBy: editorTracking(req).updatedBy

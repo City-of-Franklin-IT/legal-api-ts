@@ -3,10 +3,10 @@ import { Op } from 'sequelize'
 import asyncHandler from '@/middleware/async'
 import { ErrorResponse } from '@/utils/errorResponse'
 import { signRequesterToken } from '@/utils/requesterToken'
-import { generateRequestNumber, isRequestNumber, normalizeRequestNumber } from '@/utils/requestNumber'
+import { newPublicNumber, resolveRequest, offensesOf } from '@/utils/requestGroup'
 import detectFileType from '@/utils/detectFileType'
 import cleanFileName from '@/utils/cleanFileName'
-import { sequelize, Requester, Offense, Approval, Attachment } from '@/models/traffic-citation'
+import { sequelize, Requester, RequestGroup, Offense, Approval, Attachment } from '@/models/traffic-citation'
 import { sendAttachment } from './attachment'
 
 // Types
@@ -21,8 +21,8 @@ type AttachmentRecord = Model<Types.AttachmentInterface> & Types.AttachmentInter
 const OPEN_FOR_PROOF: Types.Outcome[] = ['SUBMITTED', 'UNDER_REVIEW', 'MORE_INFO']
 
 // The defendant's own proof, plus the court's letters that were shared with them (staff uploads are internal otherwise)
-const visibleToRequester = (parentId: string) => ({
-  parentId,
+const visibleToRequester = (parentIds: string[]) => ({
+  parentId: { [Op.in]: parentIds },
   [Op.or]: [{ isInternal: { [Op.or]: [false, null] } }, { sharedWithRequester: true }]
 })
 
@@ -34,21 +34,11 @@ const normalizePhone = (value: string) => {
   return d.length === 11 && d.startsWith('1') ? d.slice(1) : d
 }
 
-type CreateBody = Types.RequesterCreateInterface & { offenses?: Types.OffenseType[] }
+// BOTH is the combined flow: a driving school request and a correctable request, made together and linked in one group
+type CreateBody = Omit<Types.RequesterCreateInterface, 'requestType'> & { requestType: Types.RequestType | 'BOTH', offenses?: Types.OffenseType[] }
 
 // A calendar date as the form sends it (YYYY-MM-DD) that really exists
 const isCalendarDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value
-
-// A request number nobody has yet. 32^4 per year is plenty, but two requests can still draw the same one, so check.
-const newRequestNumber = async () => {
-  for(let attempt = 0; attempt < 10; attempt++) {
-    const requestNumber = generateRequestNumber()
-
-    if(!await Requester.findOne({ where: { requestNumber }, attributes: ['id'] })) return requestNumber
-  }
-
-  throw new ErrorResponse('Unable to create a request number, please try again', 500)
-}
 
 //@desc    Initial public submission. Creates the request and its offenses; returns a short-lived token and the offense uuids so proof can be uploaded.
 //@route   POST /api/v2/legal/traffic-citation/public/request
@@ -65,32 +55,57 @@ export const createRequest = asyncHandler(async (req: Request<{}, {}, CreateBody
     return next(new ErrorResponse('The court date must be a valid date (YYYY-MM-DD)', 400))
   }
 
-  const offenseTypes: Types.OffenseType[] = requestType === 'DRIVING_SCHOOL' ? ['DRIVING_SCHOOL'] : offenses!
+  if(requestType === 'BOTH' && (!Array.isArray(offenses) || offenses.length === 0 || offenses.includes('DRIVING_SCHOOL'))) {
+    return next(new ErrorResponse('Choose at least one correctable offense to go with the driving school request', 400))
+  }
 
-  const uuid = randomUUID()
-  const requestNumber = await newRequestNumber()
-  const token = signRequesterToken(uuid)
+  const contact = { firstName, lastName, email, phone, citationNumber, licenseNumber, licenseState, dob, courtDate: courtDate || null }
+
+  // One request per kind. The combined flow makes both, linked in a group, from the one set of personal details.
+  const plan: Array<{ requestType: Types.RequestType, offenseTypes: Types.OffenseType[] }> =
+    requestType === 'BOTH' ? [{ requestType: 'DRIVING_SCHOOL', offenseTypes: ['DRIVING_SCHOOL'] }, { requestType: 'CORRECTABLE', offenseTypes: offenses! }] :
+    requestType === 'DRIVING_SCHOOL' ? [{ requestType, offenseTypes: ['DRIVING_SCHOOL'] }] :
+    [{ requestType, offenseTypes: offenses! }]
+
+  const requestNumbers: string[] = []
+  for(const _ of plan) requestNumbers.push(await newPublicNumber())
+  const groupNumber = requestType === 'BOTH' ? await newPublicNumber() : null
+
+  const uuids = plan.map(() => randomUUID())
+  const groupUuid = groupNumber ? randomUUID() : null
 
   const created = await sequelize.transaction(async (transaction) => {
-    const requester = await Requester.create({
-      uuid, requestNumber, requestType, citationNumber, firstName, lastName, email, phone, licenseNumber, licenseState, dob, courtDate: courtDate || null
-    } as Types.RequesterInterface, { transaction }) as RequesterRecord
-
-    const offenses: OffenseRecord[] = []
-
-    for(const offenseType of offenseTypes) {
-      offenses.push(await Offense.create({ parentId: requester.uuid, offenseType, outcome: 'SUBMITTED' } as Types.OffenseInterface, { transaction }) as OffenseRecord)
+    if(groupNumber) {
+      await RequestGroup.create({ uuid: groupUuid!, groupNumber, primaryId: uuids[0], createdBy: null, updatedBy: null } as Types.RequestGroupInterface, { transaction })
     }
 
-    return { requester, offenses }
+    const requesters: RequesterRecord[] = []
+    const allOffenses: OffenseRecord[] = []
+
+    for(const [index, part] of plan.entries()) {
+      const requester = await Requester.create({
+        uuid: uuids[index], requestNumber: requestNumbers[index], requestType: part.requestType, groupId: groupUuid, ...contact
+      } as Types.RequesterInterface, { transaction }) as RequesterRecord
+
+      requesters.push(requester)
+
+      for(const offenseType of part.offenseTypes) {
+        allOffenses.push(await Offense.create({ parentId: requester.uuid, offenseType, outcome: 'SUBMITTED' } as Types.OffenseInterface, { transaction }) as OffenseRecord)
+      }
+    }
+
+    return { requesters, offenses: allOffenses }
   })
+
+  const first = created.requesters[0]
 
   res.status(201).json({
     success: true,
     data: {
-      uuid: created.requester.uuid,
-      requestNumber: created.requester.requestNumber,
-      token,
+      uuid: first.uuid,
+      requestNumber: first.requestNumber,
+      groupNumber,
+      token: signRequesterToken(first.uuid),
       offenses: created.offenses.map(({ uuid, offenseType }) => ({ uuid, offenseType }))
     }
   })
@@ -102,43 +117,46 @@ export const createRequest = asyncHandler(async (req: Request<{}, {}, CreateBody
 export const verifyRequest = asyncHandler(async (req: Request<{ id: string }, {}, { email: string, phone: string }>, res: Response, next: NextFunction) => {
   const { email, phone } = req.body
 
-  // The link carries the request number (2026-K7M2); a uuid still works so links made before request numbers keep working
-  const where = isRequestNumber(req.params.id) ? { requestNumber: normalizeRequestNumber(req.params.id) } : { uuid: req.params.id }
-  const requester = await Requester.findOne({ where }) as RequesterRecord | null
+  // The link carries a request number or a group number (2026-K7M2); a uuid still works so older links keep working
+  const found = await resolveRequest(req.params.id)
 
-  const matches = !!requester &&
-    requester.email.trim().toLowerCase() === email.trim().toLowerCase() &&
-    normalizePhone(requester.phone) === normalizePhone(phone)
+  // Any request in a linked group may be confirmed with its own email and phone
+  const member = found?.members.find(candidate =>
+    candidate.email.trim().toLowerCase() === email.trim().toLowerCase() &&
+    normalizePhone(candidate.phone) === normalizePhone(phone))
 
-  if(!matches) {
+  if(!member) {
     return next(new ErrorResponse('Those details do not match this request', 401))
   }
 
-  res.status(200).json({ success: true, data: { token: signRequesterToken(requester!.uuid) } })
+  res.status(200).json({ success: true, data: { token: signRequesterToken(member.uuid) } })
 })
 
 //@desc    The defendant's own request: offenses with outcomes, amounts, the More info note and files. No license, DOB, phone or staff identities.
 //@route   GET /api/v2/legal/traffic-citation/public/me
 //@access  Requester token
 export const getMe = asyncHandler(async (req: Request, res: Response) => {
-  const requester = req.requester!
+  const { requester, group, members } = req.requesterGroup!
+  const primary = members.find(member => member.uuid === group?.primaryId) ?? requester
 
   const [offenses, attachments] = await Promise.all([
-    Offense.findAll({ where: { parentId: requester.uuid }, order: [['id', 'asc']] }) as Promise<OffenseRecord[]>,
-    Attachment.findAll({ where: visibleToRequester(requester.uuid), order: [['createdAt', 'asc']] }) as Promise<AttachmentRecord[]>
+    offensesOf(members),
+    Attachment.findAll({ where: visibleToRequester(members.map(member => member.uuid)), order: [['createdAt', 'asc']] }) as Promise<AttachmentRecord[]>
   ])
+
+  const types = new Set(members.map(member => member.requestType))
 
   res.status(200).json({
     success: true,
     data: {
       uuid: requester.uuid,
-      requestNumber: requester.requestNumber,
-      requestType: requester.requestType,
-      firstName: requester.firstName,
-      lastName: requester.lastName,
-      citationNumber: requester.citationNumber,
-      dueDate: requester.dueDate,
-      createdAt: requester.createdAt,
+      requestNumber: group?.groupNumber ?? requester.requestNumber,
+      requestType: types.size > 1 ? 'BOTH' : requester.requestType,
+      firstName: primary.firstName,
+      lastName: primary.lastName,
+      citationNumber: primary.citationNumber,
+      dueDate: group ? group.dueDate : requester.dueDate,
+      createdAt: members[0].createdAt,
       offenses: offenses.map(offense => ({
         uuid: offense.uuid,
         offenseType: offense.offenseType,
@@ -158,7 +176,7 @@ export const getMe = asyncHandler(async (req: Request, res: Response) => {
 //@access  Requester token
 export const getAttachments = asyncHandler(async (req: Request, res: Response) => {
   const attachments = await Attachment.findAll({
-    where: visibleToRequester(req.requester!.uuid),
+    where: visibleToRequester(req.requesterGroup!.members.map(member => member.uuid)),
     order: [['createdAt', 'asc']]
   }) as AttachmentRecord[]
 
@@ -173,7 +191,7 @@ export const getAttachments = asyncHandler(async (req: Request, res: Response) =
 //@access  Requester token
 export const downloadAttachment = asyncHandler(async (req: Request<{ uuid: string }>, res: Response, next: NextFunction) => {
   const attachment = await Attachment.unscoped().findOne({
-    where: { ...visibleToRequester(req.requester!.uuid), uuid: req.params.uuid }
+    where: { ...visibleToRequester(req.requesterGroup!.members.map(member => member.uuid)), uuid: req.params.uuid }
   }) as AttachmentRecord | null
 
   if(!attachment) {
@@ -190,7 +208,9 @@ export const createAttachment = asyncHandler(async (req: Request<{ uuid: string 
   const requester = req.requester!
   const file = req.file!
 
-  const offense = await Offense.findOne({ where: { uuid: req.params.uuid, parentId: requester.uuid } }) as OffenseRecord | null
+  const memberIds = req.requesterGroup!.members.map(member => member.uuid)
+
+  const offense = await Offense.findOne({ where: { uuid: req.params.uuid, parentId: { [Op.in]: memberIds } } }) as OffenseRecord | null
 
   if(!offense) {
     return next(new ErrorResponse('That offense does not belong to your request', 404))
