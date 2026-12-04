@@ -78,8 +78,8 @@ export const offensesOf = async (members: Array<Pick<Types.RequesterInterface, '
 
 const clean = (value: string | null | undefined) => (value ?? '').trim().toLowerCase()
 
-//@desc    The same citation. Requests made with a license number and date of birth instead of a citation number match on the
-//         license (state and number) when neither has a citation number. Linked requests must always be the same citation.
+//@desc    The same citation (used to suggest links; staff can also link any request by number). Requests made with a license number and date of birth instead of a citation number match on the
+//         license (state and number) when neither has a citation number.
 export const sameCitation = (a: Pick<Types.RequesterInterface, 'citationNumber' | 'licenseState' | 'licenseNumber'>, b: Pick<Types.RequesterInterface, 'citationNumber' | 'licenseState' | 'licenseNumber'>): boolean => {
   if(clean(a.citationNumber) && clean(b.citationNumber)) return clean(a.citationNumber) === clean(b.citationNumber)
   if(clean(a.citationNumber) || clean(b.citationNumber)) return false

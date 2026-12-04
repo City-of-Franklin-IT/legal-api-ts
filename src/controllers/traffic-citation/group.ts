@@ -2,7 +2,7 @@ import asyncHandler from '@/middleware/async'
 import { ErrorResponse } from '@/utils/errorResponse'
 import editorTracking from '@/utils/editorTracking'
 import { normalizeRequestNumber } from '@/utils/requestNumber'
-import { newPublicNumber, resolveRequest, sameCitation, membersOfGroup, GroupRecord } from '@/utils/requestGroup'
+import { newPublicNumber, resolveRequest, membersOfGroup, GroupRecord } from '@/utils/requestGroup'
 import { sequelize, Requester, RequestGroup, Notification } from '@/models/traffic-citation'
 
 // Types
@@ -18,8 +18,10 @@ const summary = (group: GroupRecord, members: Array<Pick<Types.RequesterInterfac
 })
 
 //@desc    Link two requests (or a request and a group) so the defendant sees one status page and is told once, when everything has
-//         been reviewed. Each request keeps its own uuid and request number. They must be the same citation. If neither is in a
-//         group a new one is made; if one is, the other joins it; two requests that are both in groups must be unlinked first.
+//         been reviewed. Each request keeps its own uuid and request number. Staff choose what to link: the review screen suggests
+//         requests for the same citation, and staff can also link any request by its request or group number (for example when the
+//         defendant did not know the citation number), so the citation is not checked here. If neither is in a group a new one is
+//         made; if one is, the other joins it; two requests that are both in groups must be unlinked first.
 //@route   POST /api/v2/legal/traffic-citation/request/:uuid/link   body: { withId }  (request number, group number or uuid)
 //@access  citation.admin
 export const linkRequests = asyncHandler(async (req: Request<{ uuid: string }, {}, { withId?: string }>, res: Response, next: NextFunction) => {
@@ -35,12 +37,6 @@ export const linkRequests = asyncHandler(async (req: Request<{ uuid: string }, {
 
   if(a.group && b.group) {
     return next(new ErrorResponse('Both of these are already linked to other requests. Unlink one first', 409))
-  }
-
-  const sameCase = a.members.every(member => b.members.every(other => sameCitation(member, other)))
-
-  if(!sameCase) {
-    return next(new ErrorResponse('Only requests for the same citation can be linked', 409))
   }
 
   const { updatedBy } = editorTracking(req)
