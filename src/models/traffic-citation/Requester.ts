@@ -20,11 +20,13 @@ export default (sequelize: Sequelize, dataTypes: typeof DataTypes) => {
     declare dueDate: string | null
     declare courtDate: string | null
     declare requestNumber: string | null
+    declare groupId: string | null
     declare uuid: string
     declare createdAt: Date
     declare updatedAt: Date
 
-    static associate({ Offense, Attachment, Notification }: { Offense: ModelStatic<Model<Types.OffenseInterface>>, Attachment: ModelStatic<Model<Types.AttachmentInterface>>, Notification: ModelStatic<Model<Types.NotificationInterface>> }) {
+    static associate({ Offense, Attachment, Notification, RequestGroup }: { Offense: ModelStatic<Model<Types.OffenseInterface>>, Attachment: ModelStatic<Model<Types.AttachmentInterface>>, Notification: ModelStatic<Model<Types.NotificationInterface>>, RequestGroup: ModelStatic<Model<Types.RequestGroupInterface>> }) {
+      this.belongsTo(RequestGroup, { targetKey: 'uuid', foreignKey: 'groupId' })
       this.hasMany(Offense, { sourceKey: 'uuid', foreignKey: 'parentId' })
       this.hasMany(Attachment, { sourceKey: 'uuid', foreignKey: 'parentId' })
       this.hasMany(Notification, { sourceKey: 'uuid', foreignKey: 'parentId' })
@@ -81,6 +83,9 @@ export default (sequelize: Sequelize, dataTypes: typeof DataTypes) => {
     },
     requestNumber: {
       type: dataTypes.STRING(9)
+    },
+    groupId: {
+      type: dataTypes.UUID
     },
     createdAt: {
       type: dataTypes.DATE,

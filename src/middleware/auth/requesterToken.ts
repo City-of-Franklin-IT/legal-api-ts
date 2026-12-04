@@ -2,6 +2,7 @@ import asyncHandler from '../async'
 import { ErrorResponse } from '../../utils/errorResponse'
 import { verifyRequesterToken } from '../../utils/requesterToken'
 import { Requester } from '../../models/traffic-citation'
+import { resolveMembers, RequesterRecord } from '../../utils/requestGroup'
 
 // Types
 import { Request, Response, NextFunction } from 'express'
@@ -24,6 +25,10 @@ export const requesterToken = asyncHandler(async (req: Request, _res: Response, 
   }
 
   req.requester = requester
+
+  // A request linked to others is one thing to the defendant: every call works on the whole group (looked up now, so a
+  // link made after the token was issued still counts)
+  req.requesterGroup = await resolveMembers(requester as unknown as RequesterRecord)
 
   return next()
 })

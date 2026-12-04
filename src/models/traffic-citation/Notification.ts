@@ -11,6 +11,7 @@ export default (sequelize: Sequelize, dataTypes: typeof DataTypes) => {
     declare parentId: string
     declare kind: Types.NotificationKind
     declare status: Types.NotificationStatus
+    declare groupId: string | null
     declare uuid: string
     declare createdAt: Date
     declare createdBy: string
@@ -40,6 +41,9 @@ export default (sequelize: Sequelize, dataTypes: typeof DataTypes) => {
       type: dataTypes.STRING(10),
       allowNull: false,
       validate: { isIn: [Types.NOTIFICATION_STATUSES as unknown as string[]] }
+    },
+    groupId: {
+      type: dataTypes.UUID
     },
     uuid: {
       type: dataTypes.UUID,
