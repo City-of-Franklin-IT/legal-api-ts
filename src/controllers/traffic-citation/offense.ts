@@ -174,10 +174,19 @@ export const setCertificateReceived = asyncHandler(async (req: Request<{ uuid: s
   const received = req.body.received !== false
   const { updatedBy } = editorTracking(req)
 
-  await offense.update({
-    certificateReceivedAt: received ? new Date() : null,
-    certificateReceivedBy: received ? updatedBy : null,
-    updatedBy
+  const changed = received !== !!offense.certificateReceivedAt
+
+  await sequelize.transaction(async (transaction) => {
+    await offense.update({
+      certificateReceivedAt: received ? new Date() : null,
+      certificateReceivedBy: received ? updatedBy : null,
+      updatedBy
+    }, { transaction })
+
+    // The history keeps who confirmed (or took back) the certificate and when; confirming twice adds nothing
+    if(changed) {
+      await Approval.create({ parentId: offense.uuid, outcome: received ? 'CERTIFICATE_RECEIVED' : 'CERTIFICATE_UNDONE', amount: null, comment: null, createdBy: updatedBy } as unknown as Types.ApprovalInterface, { transaction })
+    }
   })
 
   res.status(200).json({ success: true, data: offense })

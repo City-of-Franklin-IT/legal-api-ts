@@ -15,7 +15,7 @@ type RequesterRecord = Model<Types.RequesterInterface> & Types.RequesterInterfac
 type OffenseRecord = Model<Types.OffenseInterface> & Types.OffenseInterface
 
 const defendantReplied = (offenses: Array<{ outcome: Types.Outcome, Approvals: Array<{ outcome: Types.Outcome }> }>): boolean =>
-  offenses.some(offense => offense.outcome === 'SUBMITTED' && offense.Approvals.slice(-1)[0]?.outcome === 'MORE_INFO')
+  offenses.some(offense => offense.outcome === 'SUBMITTED' && offense.Approvals.filter(approval => !approval.outcome.startsWith('CERTIFICATE_')).slice(-1)[0]?.outcome === 'MORE_INFO')
 
 export type RequestStatus = 'SUBMITTED' | 'UNDER_REVIEW' | 'MORE_INFO' | 'AWAITING_CERTIFICATE' | 'COMPLETED' | 'CANCELLED'
 

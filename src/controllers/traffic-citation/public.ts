@@ -318,6 +318,9 @@ export const createCertificate = asyncHandler(async (req: Request<{ uuid: string
     updatedBy: email
   } as Types.AttachmentInterface) as AttachmentRecord
 
+  // The decision history shows each file the defendant sent
+  await Approval.create({ parentId: offense.uuid, outcome: 'CERTIFICATE_UPLOADED', amount: null, comment: created.fileName, createdBy: email } as unknown as Types.ApprovalInterface)
+
   res.status(201).json({
     success: true,
     data: { uuid: created.uuid, offenseUuid: offense.uuid, fileName: created.fileName, fileSize: created.fileSize }
