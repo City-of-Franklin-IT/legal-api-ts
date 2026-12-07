@@ -21,6 +21,9 @@ type AttachmentRecord = Model<Types.AttachmentInterface> & Types.AttachmentInter
 
 const OPEN_FOR_PROOF: Types.Outcome[] = ['SUBMITTED', 'UNDER_REVIEW', 'MORE_INFO']
 
+// A defendant can replace a certificate that was not what the court needed, but not without limit
+const MAX_CERTIFICATE_FILES = 5
+
 // The defendant's own proof, plus the court's letters that were shared with them (staff uploads are internal otherwise)
 const visibleToRequester = (parentIds: string[]) => ({
   parentId: { [Op.in]: parentIds },
@@ -161,9 +164,10 @@ export const getMe = asyncHandler(async (req: Request, res: Response) => {
         outcome: offense.outcome,
         amount: offense.amount,
         staffNote: offense.outcome === 'MORE_INFO' ? offense.staffNote : null,
+        certificateReceivedAt: offense.offenseType === 'DRIVING_SCHOOL' ? offense.certificateReceivedAt : null,
         attachments: attachments
           .filter(attachment => attachment.offenseUuid === offense.uuid)
-          .map(({ uuid, fileName, fileSize, createdAt, isInternal }) => ({ uuid, fileName, fileSize, createdAt, fromCourt: !!isInternal }))
+          .map(({ uuid, fileName, fileSize, createdAt, isInternal, kind }) => ({ uuid, fileName, fileSize, createdAt, fromCourt: !!isInternal, kind }))
       }))
     }
   })
@@ -180,7 +184,7 @@ export const getAttachments = asyncHandler(async (req: Request, res: Response) =
 
   res.status(200).json({
     success: true,
-    data: attachments.map(({ uuid, offenseUuid, fileName, contentType, fileSize, createdAt, isInternal }) => ({ uuid, offenseUuid, fileName, contentType, fileSize, createdAt, fromCourt: !!isInternal }))
+    data: attachments.map(({ uuid, offenseUuid, fileName, contentType, fileSize, createdAt, isInternal, kind }) => ({ uuid, offenseUuid, fileName, contentType, fileSize, createdAt, fromCourt: !!isInternal, kind }))
   })
 })
 
@@ -226,6 +230,7 @@ export const createAttachment = asyncHandler(async (req: Request<{ uuid: string 
     where: {
       offenseUuid: offense.uuid,
       isInternal: { [Op.or]: [false, null] }, // files the court sent never count against the defendant's one file
+      kind: null, // nor does a certificate of completion
       ...(latestDecision && { createdAt: { [Op.gt]: latestDecision.createdAt } })
     }
   })
@@ -258,6 +263,60 @@ export const createAttachment = asyncHandler(async (req: Request<{ uuid: string 
 
     return attachment
   })
+
+  res.status(201).json({
+    success: true,
+    data: { uuid: created.uuid, offenseUuid: offense.uuid, fileName: created.fileName, fileSize: created.fileSize }
+  })
+})
+
+//@desc    Return the driving school Certificate of Completion (multipart: file field "attachment"). Only once the driving school
+//         request is approved and until staff confirm the certificate; a new upload adds a file, and staff see the newest first.
+//@route   POST /api/v2/legal/traffic-citation/public/offense/:uuid/certificate
+//@access  Requester token
+export const createCertificate = asyncHandler(async (req: Request<{ uuid: string }>, res: Response, next: NextFunction) => {
+  const requester = req.requester!
+  const file = req.file!
+
+  const memberIds = req.requesterGroup!.members.map(member => member.uuid)
+
+  const offense = await Offense.findOne({ where: { uuid: req.params.uuid, parentId: { [Op.in]: memberIds }, offenseType: 'DRIVING_SCHOOL' } }) as OffenseRecord | null
+
+  if(!offense) {
+    return next(new ErrorResponse('That driving school request does not belong to you', 404))
+  }
+
+  if(offense.outcome !== 'APPROVED') {
+    return next(new ErrorResponse('Your driving school request has not been approved', 409))
+  }
+
+  if(offense.certificateReceivedAt) {
+    return next(new ErrorResponse('The court has already received your certificate', 409))
+  }
+
+  const sent = await Attachment.count({ where: { offenseUuid: offense.uuid, kind: 'CERTIFICATE' } })
+
+  if(sent >= MAX_CERTIFICATE_FILES) {
+    return next(new ErrorResponse('You have sent several files already. Please call the court.', 409))
+  }
+
+  const email = requester.email.toLowerCase()
+
+  const fileType = detectFileType(file.buffer)!
+
+  const created = await Attachment.create({
+    parentId: offense.parentId,
+    offenseUuid: offense.uuid,
+    fileName: cleanFileName(file.originalname, 'certificate'),
+    contentType: fileType.mime,
+    fileSize: file.size,
+    attachment: file.buffer,
+    caption: null,
+    isInternal: false,
+    kind: 'CERTIFICATE',
+    createdBy: email,
+    updatedBy: email
+  } as Types.AttachmentInterface) as AttachmentRecord
 
   res.status(201).json({
     success: true,

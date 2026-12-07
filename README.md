@@ -123,6 +123,7 @@ Base URL: `/api/v2/legal/traffic-citation`
 |--------|----------|-------------|
 | GET | `/public/me` | The defendant's own request: offenses with outcomes, amounts and the More info note, their files and messages |
 | POST | `/public/offense/:uuid/attachment` | Upload the proof file (one per offense; a second only after the court asks for more info) |
+| POST | `/public/offense/:uuid/certificate` | Return the driving school Certificate of Completion (multipart, field `attachment`); only once approved and until staff confirm it |
 | GET | `/public/attachment` | List the defendant's proof files |
 | GET | `/public/attachment/:uuid/download` | Download one |
 
@@ -137,9 +138,10 @@ Base URL: `/api/v2/legal/traffic-citation`
 | POST | `/request/:uuid/reopen` | Reopen a cancelled request: its offenses go back to SUBMITTED |
 | POST | `/request/:uuid/notification` | Record the answer to "Ready to notify defendant?" |
 | POST | `/offense/:uuid/decision` | Record a decision (multipart when the court's driving school letter is attached) |
+| POST | `/offense/:uuid/certificate` | Confirm (or, with `{ "received": false }`, take back) the driving school certificate; no upload needed |
 | GET | `/attachment/:uuid/download` | Download a proof file or letter |
 
-Uploads accept PDF, JPG, PNG and HEIC/HEIF, checked by file contents. Status is derived from offense outcomes, not stored.
+Uploads accept PDF, JPG, PNG and HEIC/HEIF, checked by file contents. Status is derived from offense outcomes, not stored (`AWAITING_CERTIFICATE` is an approved driving school request whose certificate staff have not confirmed).
 
 **Database scripts** live in the frontend repo, not here:
 
@@ -149,6 +151,7 @@ Uploads accept PDF, JPG, PNG and HEIC/HEIF, checked by file contents. Status is 
 | `docs/sql/create-traffic-citation-db.sql` | Creates the whole database (fresh install) |
 | `docs/sql/add-notification-table.sql` | Adds the `notification` table to a database made before it existed |
 | `docs/sql/alter-datetime-to-datetime2.sql` | Converts older audit columns to `DATETIME2` |
+| `docs/sql/add-driving-school-certificate.sql` | Adds `attachment.kind` and `offense.certificateReceivedAt` / `certificateReceivedBy` |
 
 ## Development
 

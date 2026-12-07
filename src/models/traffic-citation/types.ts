@@ -14,6 +14,10 @@ export type Outcome = typeof OUTCOMES[number]
 // What the defendant is told about. A row is written each time staff answer "Ready to notify defendant?":
 // NOTIFIED when they say yes (the email phase sends it), PENDING when they save without notifying.
 // The latest row for a request decides whether a notification is still owed.
+// attachment.kind: NULL is ordinary proof; CERTIFICATE is the defendant's driving school Certificate of Completion
+export const ATTACHMENT_KINDS = ['CERTIFICATE'] as const
+export type AttachmentKind = typeof ATTACHMENT_KINDS[number]
+
 export const NOTIFICATION_KINDS = ['MORE_INFO', 'COMPLETED', 'DRIVING_SCHOOL', 'CANCELLED'] as const
 export type NotificationKind = typeof NOTIFICATION_KINDS[number]
 
@@ -64,6 +68,9 @@ export interface OffenseInterface {
   outcome: Outcome
   amount: number | null
   staffNote: string | null
+  /** Driving school only: when staff confirmed the Certificate of Completion (NULL while it is still awaited) and who */
+  certificateReceivedAt: Date | null
+  certificateReceivedBy: string | null
   uuid: string
   createdAt: Date
   updatedAt: Date
@@ -98,6 +105,8 @@ export interface AttachmentInterface extends BaseInterface {
   caption: string | null
   isInternal: boolean | null
   sharedWithRequester: boolean | null
+  /** NULL = proof file; CERTIFICATE = the driving school Certificate of Completion */
+  kind: AttachmentKind | null
 }
 
 export type RequesterCreateInterface = Pick<RequesterInterface, 'requestType' | 'citationNumber' | 'firstName' | 'lastName' | 'email' | 'phone' | 'licenseNumber' | 'licenseState' | 'dob' | 'courtDate' | 'spanish'>

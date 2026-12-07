@@ -17,6 +17,7 @@ export default (sequelize: Sequelize, dataTypes: typeof DataTypes) => {
     declare caption: string | null
     declare isInternal: boolean | null
     declare sharedWithRequester: boolean | null
+    declare kind: Types.AttachmentKind | null
     declare uuid: string
     declare createdAt: Date
     declare createdBy: string
@@ -67,6 +68,10 @@ export default (sequelize: Sequelize, dataTypes: typeof DataTypes) => {
     },
     sharedWithRequester: {
       type: dataTypes.BOOLEAN
+    },
+    kind: {
+      type: dataTypes.STRING(20),
+      validate: { isIn: [Types.ATTACHMENT_KINDS as unknown as string[]] }
     },
     uuid: {
       type: dataTypes.UUID,

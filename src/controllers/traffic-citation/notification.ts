@@ -30,14 +30,16 @@ export const createNotification = asyncHandler(async (req: Request<{ uuid: strin
   const { requester: request, group, members } = found
   const offenses = await offensesOf(members)
   const standing = deriveStatus(offenses)
+  // Every offense is decided: nothing is owed to the defendant about it later except the certificate, which is not a notification
+  const decided = standing === 'COMPLETED' || standing === 'AWAITING_CERTIFICATE'
 
   // The defendant is told once, when every offense (in every linked request) has been reviewed: nothing is owed while any
-  // offense is still Submitted or Under review. deriveStatus puts those first, so a COMPLETED or MORE_INFO standing means none is.
+  // offense is still Submitted or Under review. deriveStatus puts those first, so a COMPLETED, AWAITING_CERTIFICATE or MORE_INFO standing means none is.
   const fits =
     kind === 'CANCELLED' ? standing === 'CANCELLED' :
-    kind === 'DRIVING_SCHOOL' ? !group && request.requestType === 'DRIVING_SCHOOL' && standing === 'COMPLETED' :
+    kind === 'DRIVING_SCHOOL' ? !group && request.requestType === 'DRIVING_SCHOOL' && decided :
     kind === 'MORE_INFO' ? (!group ? request.requestType === 'CORRECTABLE' : true) && standing === 'MORE_INFO' :
-    (!group ? request.requestType === 'CORRECTABLE' : true) && standing === 'COMPLETED'
+    (!group ? request.requestType === 'CORRECTABLE' : true) && decided
 
   if(!fits) {
     const waiting = standing === 'SUBMITTED' || standing === 'UNDER_REVIEW'

@@ -112,6 +112,8 @@ export const createDecision = asyncHandler(async (req: Request<{ uuid: string },
       outcome,
       amount: cleanAmount,
       staffNote: outcome === 'MORE_INFO' ? cleanComment : null,
+      // Leaving Approved takes back the confirmed certificate; approving again (new fees, say) keeps it
+      ...(offense.offenseType === 'DRIVING_SCHOOL' && outcome !== 'APPROVED' ? { certificateReceivedAt: null, certificateReceivedBy: null } : {}),
       updatedBy
     }, { transaction })
 
@@ -148,4 +150,35 @@ export const createDecision = asyncHandler(async (req: Request<{ uuid: string },
   })
 
   res.status(201).json({ success: true, data: offense })
+})
+
+//@desc    Confirm (or take back) that the driving school Certificate of Completion was received. Staff can confirm without an
+//         upload: the court also takes certificates by hand, fax, email and mail. Body: { received?: boolean }, default true.
+//@route   POST /api/v2/legal/traffic-citation/offense/:uuid/certificate
+//@access  citation.admin
+export const setCertificateReceived = asyncHandler(async (req: Request<{ uuid: string }, {}, { received?: boolean }>, res: Response<ControllerResponse & { data: Types.OffenseInterface }>, next: NextFunction) => {
+  const offense = await Offense.findOne({ where: { uuid: req.params.uuid } }) as OffenseRecord | null
+
+  if(!offense) {
+    return next(new ErrorResponse(`Unable to find offense by uuid ${ req.params.uuid }`, 404))
+  }
+
+  if(offense.offenseType !== 'DRIVING_SCHOOL') {
+    return next(new ErrorResponse('Only a driving school request has a certificate', 400))
+  }
+
+  if(offense.outcome !== 'APPROVED') {
+    return next(new ErrorResponse('The driving school request must be approved first', 409))
+  }
+
+  const received = req.body.received !== false
+  const { updatedBy } = editorTracking(req)
+
+  await offense.update({
+    certificateReceivedAt: received ? new Date() : null,
+    certificateReceivedBy: received ? updatedBy : null,
+    updatedBy
+  })
+
+  res.status(200).json({ success: true, data: offense })
 })

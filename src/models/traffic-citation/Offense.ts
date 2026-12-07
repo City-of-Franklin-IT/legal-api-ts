@@ -13,6 +13,8 @@ export default (sequelize: Sequelize, dataTypes: typeof DataTypes) => {
     declare outcome: Types.Outcome
     declare amount: number | null
     declare staffNote: string | null
+    declare certificateReceivedAt: Date | null
+    declare certificateReceivedBy: string | null
     declare uuid: string
     declare createdAt: Date
     declare updatedAt: Date
@@ -57,6 +59,12 @@ export default (sequelize: Sequelize, dataTypes: typeof DataTypes) => {
     },
     staffNote: {
       type: dataTypes.TEXT('long')
+    },
+    certificateReceivedAt: {
+      type: dataTypes.DATE
+    },
+    certificateReceivedBy: {
+      type: dataTypes.STRING(255)
     },
     uuid: {
       type: dataTypes.UUID,

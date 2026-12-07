@@ -1,5 +1,5 @@
 import { Router } from "express"
-import { createRequest, verifyRequest, getMe, getAttachments, downloadAttachment, createAttachment } from '@/controllers/traffic-citation/public'
+import { createRequest, verifyRequest, getMe, getAttachments, downloadAttachment, createAttachment, createCertificate } from '@/controllers/traffic-citation/public'
 import { requesterToken } from "@/middleware/auth/requesterToken"
 import rateLimiter from "@/middleware/rateLimiter"
 import submissionLimiter from "@/middleware/rateLimiter/submission"
@@ -29,6 +29,10 @@ router
 router
   .route('/offense/:uuid/attachment')
   .post(upload, createAttachment)
+
+router
+  .route('/offense/:uuid/certificate')
+  .post(upload, createCertificate)
 
 router
   .route('/attachment')
