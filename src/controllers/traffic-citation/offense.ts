@@ -3,7 +3,8 @@ import { ErrorResponse } from '@/utils/errorResponse'
 import editorTracking from '@/utils/editorTracking'
 import detectFileType from '@/utils/detectFileType'
 import cleanFileName from '@/utils/cleanFileName'
-import { sequelize, Offense, Approval, Attachment } from '@/models/traffic-citation'
+import { isCalendarDate } from './dates'
+import { sequelize, Requester, RequestGroup, Offense, Approval, Attachment } from '@/models/traffic-citation'
 
 // Types
 import { Request, Response, NextFunction } from 'express'
@@ -24,15 +25,21 @@ const allowedOutcomes = (offenseType: Types.OffenseType): Types.Outcome[] => {
 
 const OWES_MONEY: Types.Outcome[] = ['NOT_APPROVED', 'REDUCED']
 
-type DecisionBody = { outcome?: Types.Outcome, amount?: number | string | null, comment?: string | null }
+type DecisionBody = { outcome?: Types.Outcome, amount?: number | string | null, comment?: string | null, dueDate?: string | null, citationNumber?: string | null }
+
+// A driving school approval carries what goes into the approval email: court fees owed (they join the total, so an amount is
+// always given, $0 included), the date (the driving school deadline and the date the fees are due) and the citation number
+const isDrivingSchoolApproval = (offenseType: Types.OffenseType, outcome: Types.Outcome) => offenseType === 'DRIVING_SCHOOL' && outcome === 'APPROVED'
 
 //@desc    Record a staff decision on one offense: appends a history row and updates the offense's current outcome.
-//         A driving school decision may carry the court's letter (multipart, file field "attachment"): it is stored as an
-//         internal attachment (the defendant never sees it in the portal) in the same transaction as the decision.
+//         A driving school approval also takes the court fees owed, the due date (saved as the request's payable-by date, or the
+//         group's when linked) and the citation number (saved on the request), all in the same transaction as the decision.
+//         A driving school decision may still carry a letter (multipart, file field "attachment"): it is stored as an
+//         internal attachment (the defendant never sees it in the portal). The staff screen no longer sends one.
 //@route   POST /api/v2/legal/traffic-citation/offense/:uuid/decision
 //@access  citation.admin
 export const createDecision = asyncHandler(async (req: Request<{ uuid: string }, {}, DecisionBody>, res: Response<ControllerResponse & { data: Types.OffenseInterface }>, next: NextFunction) => {
-  const { outcome, amount, comment } = req.body
+  const { outcome, amount, comment, dueDate, citationNumber } = req.body
   const file = req.file
 
   const offense = await Offense.findOne({ where: { uuid: req.params.uuid } }) as OffenseRecord | null
@@ -54,8 +61,17 @@ export const createDecision = asyncHandler(async (req: Request<{ uuid: string },
   }
 
   let cleanAmount: number | null = null
+  const approval = isDrivingSchoolApproval(offense.offenseType, outcome)
 
-  if(OWES_MONEY.includes(outcome)) {
+  if(approval) {
+    const owed = amount === undefined || amount === null || amount === '' ? NaN : Number(amount)
+
+    if(!Number.isFinite(owed) || owed < 0) {
+      return next(new ErrorResponse('Court fees owed is required for an approval (enter 0 if none)', 400))
+    }
+
+    cleanAmount = owed
+  } else if(OWES_MONEY.includes(outcome)) {
     if(amount === undefined || amount === null || amount === '') {
       return next(new ErrorResponse('An amount is required for this outcome', 400))
     }
@@ -64,6 +80,18 @@ export const createDecision = asyncHandler(async (req: Request<{ uuid: string },
   }
 
   const cleanComment = comment?.trim() || null
+
+  const cleanCitation = citationNumber?.trim() || null
+
+  if(approval) {
+    if(!dueDate || !isCalendarDate(dueDate)) {
+      return next(new ErrorResponse('A due date (YYYY-MM-DD) is required for an approval', 400))
+    }
+
+    if(!cleanCitation || cleanCitation.length > 20) {
+      return next(new ErrorResponse('A citation number (up to 20 characters) is required for an approval', 400))
+    }
+  }
 
   if(outcome === 'MORE_INFO' && !cleanComment) {
     return next(new ErrorResponse('A note to the defendant is required for More info needed', 400))
@@ -86,6 +114,19 @@ export const createDecision = asyncHandler(async (req: Request<{ uuid: string },
       staffNote: outcome === 'MORE_INFO' ? cleanComment : null,
       updatedBy
     }, { transaction })
+
+    if(approval) {
+      const requester = await Requester.findOne({ where: { uuid: offense.parentId }, transaction }) as (Model<Types.RequesterInterface> & Types.RequesterInterface) | null
+
+      if(requester) {
+        // One payable-by date: a linked group has its own, which covers every request in it
+        if(requester.groupId) {
+          await RequestGroup.update({ dueDate, updatedBy }, { where: { uuid: requester.groupId }, transaction })
+        }
+
+        await requester.update({ citationNumber: cleanCitation, ...(requester.groupId ? {} : { dueDate }) }, { transaction })
+      }
+    }
 
     if(file) {
       const fileType = detectFileType(file.buffer)!

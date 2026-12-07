@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto'
 import { Op } from 'sequelize'
 import asyncHandler from '@/middleware/async'
 import { ErrorResponse } from '@/utils/errorResponse'
+import { isCalendarDate } from './dates'
 import { signRequesterToken } from '@/utils/requesterToken'
 import { newPublicNumber, resolveRequest, offensesOf } from '@/utils/requestGroup'
 import detectFileType from '@/utils/detectFileType'
@@ -36,9 +37,6 @@ const normalizePhone = (value: string) => {
 
 // BOTH is the combined flow: a driving school request and a correctable request, made together and linked in one group
 type CreateBody = Omit<Types.RequesterCreateInterface, 'requestType'> & { requestType: Types.RequestType | 'BOTH', offenses?: Types.OffenseType[] }
-
-// A calendar date as the form sends it (YYYY-MM-DD) that really exists
-const isCalendarDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value
 
 //@desc    Initial public submission. Creates the request and its offenses; returns a short-lived token and the offense uuids so proof can be uploaded.
 //@route   POST /api/v2/legal/traffic-citation/public/request
