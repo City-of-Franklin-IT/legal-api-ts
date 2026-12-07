@@ -1,6 +1,6 @@
 {
   "name": "legal-api-ts",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "Express app handles CRUD actions for Legal related applications",
   "main": "app.js",
   "scripts": {
