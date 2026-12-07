@@ -33,6 +33,8 @@ export interface RequesterInterface {
   dob: string | null
   dueDate: string | null
   courtDate: string | null
+  /** The defendant chose Spanish: every email and message to them goes out in Spanish */
+  spanish: boolean
   requestNumber: string | null
   /** The request_group this request is linked to (NULL = not linked, a group of one) */
   groupId: string | null
@@ -98,7 +100,7 @@ export interface AttachmentInterface extends BaseInterface {
   sharedWithRequester: boolean | null
 }
 
-export type RequesterCreateInterface = Pick<RequesterInterface, 'requestType' | 'citationNumber' | 'firstName' | 'lastName' | 'email' | 'phone' | 'licenseNumber' | 'licenseState' | 'dob' | 'courtDate'>
+export type RequesterCreateInterface = Pick<RequesterInterface, 'requestType' | 'citationNumber' | 'firstName' | 'lastName' | 'email' | 'phone' | 'licenseNumber' | 'licenseState' | 'dob' | 'courtDate' | 'spanish'>
 
 export interface DatabaseInterface {
   sequelize: Sequelize

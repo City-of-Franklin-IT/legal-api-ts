@@ -44,7 +44,7 @@ const isCalendarDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !
 //@route   POST /api/v2/legal/traffic-citation/public/request
 //@access  Public (rate limited)
 export const createRequest = asyncHandler(async (req: Request<{}, {}, CreateBody>, res: Response, next: NextFunction) => {
-  const { requestType, firstName, lastName, email, phone, citationNumber, licenseNumber, licenseState, dob, courtDate, offenses } = req.body
+  const { requestType, firstName, lastName, email, phone, citationNumber, licenseNumber, licenseState, dob, courtDate, spanish, offenses } = req.body
 
   if(!citationNumber && !(licenseNumber && licenseState && dob)) {
     return next(new ErrorResponse('A citation number, or a license number, state and date of birth, is required', 400))
@@ -59,7 +59,7 @@ export const createRequest = asyncHandler(async (req: Request<{}, {}, CreateBody
     return next(new ErrorResponse('Choose at least one correctable offense to go with the driving school request', 400))
   }
 
-  const contact = { firstName, lastName, email, phone, citationNumber, licenseNumber, licenseState, dob, courtDate: courtDate || null }
+  const contact = { firstName, lastName, email, phone, citationNumber, licenseNumber, licenseState, dob, courtDate: courtDate || null, spanish: spanish === true }
 
   // One request per kind. The combined flow makes both, linked in a group, from the one set of personal details.
   const plan: Array<{ requestType: Types.RequestType, offenseTypes: Types.OffenseType[] }> =

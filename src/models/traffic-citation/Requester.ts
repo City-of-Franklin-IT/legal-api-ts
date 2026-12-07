@@ -19,6 +19,7 @@ export default (sequelize: Sequelize, dataTypes: typeof DataTypes) => {
     declare dob: string | null
     declare dueDate: string | null
     declare courtDate: string | null
+    declare spanish: boolean
     declare requestNumber: string | null
     declare groupId: string | null
     declare uuid: string
@@ -80,6 +81,11 @@ export default (sequelize: Sequelize, dataTypes: typeof DataTypes) => {
     },
     courtDate: {
       type: dataTypes.DATEONLY
+    },
+    spanish: {
+      type: dataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false
     },
     requestNumber: {
       type: dataTypes.STRING(9)
