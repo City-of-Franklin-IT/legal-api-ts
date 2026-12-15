@@ -1,6 +1,6 @@
 services:
   legal-api-ts:
-    image: ghcr.io/city-of-franklin-it/legal-api-ts:1.0.9
+    image: ghcr.io/city-of-franklin-it/legal-api-ts:1.1.0
     restart: unless-stopped
     environment:
       - BASE_URL=${BASE_URL}
@@ -17,6 +17,15 @@ services:
       - TRAFFIC_CITATION_TOKEN_SECRET=${TRAFFIC_CITATION_TOKEN_SECRET}
       - TRAFFIC_CITATION_TOKEN_TTL=${TRAFFIC_CITATION_TOKEN_TTL}
       - TRAFFIC_CITATION_MAX_UPLOAD_BYTES=${TRAFFIC_CITATION_MAX_UPLOAD_BYTES}
+      - GRAPH_TENANT_ID=${GRAPH_TENANT_ID}
+      - GRAPH_CLIENT_ID=${GRAPH_CLIENT_ID}
+      - GRAPH_CLIENT_SECRET=${GRAPH_CLIENT_SECRET}
+      - GRAPH_MAIL_SENDER=${GRAPH_MAIL_SENDER}
+      - GRAPH_LOGIN_HOST=${GRAPH_LOGIN_HOST:-}
+      - GRAPH_API_HOST=${GRAPH_API_HOST:-}
+      - EMAIL_SEND_ENABLED=${EMAIL_SEND_ENABLED:-false}
+      - EMAIL_DEV_OVERRIDE_TO=${EMAIL_DEV_OVERRIDE_TO:-}
+      - EMAIL_ALLOW_REAL_RECIPIENTS=${EMAIL_ALLOW_REAL_RECIPIENTS:-false}
     ports:
       - "127.0.0.1:${PORT}:${PORT}"
     volumes:
