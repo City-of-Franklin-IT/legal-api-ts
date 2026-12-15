@@ -41,7 +41,7 @@ const withInlinePictures = (html: string): { html: string, attachments: MailAtta
 //         group the row carries the group's id, and it is only accepted once every offense in the group has been reviewed.
 //         The kind must match where the request stands, so a row can never claim something that did not happen.
 //         With `email` ({ subject, html }) and status NOTIFIED the defendant's email is sent first (to the request's own address; while
-//         EMAIL_DEV_OVERRIDE_TO is set, to that address instead). Not configured or turned off: 503, nothing saved. A send that fails:
+//         EMAIL_DEV_OVERRIDE_TO is set, to that address instead). Not configured, turned off, or no override and real recipients not allowed: 503, nothing saved. A send that fails:
 //         502, and the row is saved as PENDING with the reason, so staff can try again. Without `email` the answer is only recorded.
 //@route   POST /api/v2/legal/traffic-citation/request/:uuid/notification
 //@access  citation.admin
@@ -53,6 +53,13 @@ export const createNotification = asyncHandler(async (req: Request<{ uuid: strin
   if(sending) {
     if(process.env.EMAIL_SEND_ENABLED !== 'true') {
       return next(new ErrorResponse('Email sending is turned off (EMAIL_SEND_ENABLED is not true)', 503))
+    }
+
+    // Safeguard: whatever NODE_ENV says, an email only goes to the override address. Sending to real defendants has to be asked
+    // for on purpose with EMAIL_ALLOW_REAL_RECIPIENTS=true, which is set only where the app is really live (test deployments,
+    // development or production builds alike, keep the override instead).
+    if(parseRecipients(process.env.EMAIL_DEV_OVERRIDE_TO).length === 0 && process.env.EMAIL_ALLOW_REAL_RECIPIENTS !== 'true') {
+      return next(new ErrorResponse('Email sending is blocked: set EMAIL_DEV_OVERRIDE_TO (test address), or EMAIL_ALLOW_REAL_RECIPIENTS=true where the app is live', 503))
     }
 
     try {
