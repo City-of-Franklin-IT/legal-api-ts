@@ -83,6 +83,10 @@ export interface NotificationInterface extends Omit<BaseInterface, 'updatedBy' |
   kind: NotificationKind
   status: NotificationStatus
   groupId: string | null
+  /** When the email went out (null when nothing was sent, or sending failed). */
+  sentAt: Date | null
+  /** Why the email could not be sent (status stays PENDING so staff can retry). */
+  sendError: string | null
 }
 
 // Append-only history of staff decisions; parentId is the offense uuid

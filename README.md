@@ -56,6 +56,8 @@ cp src/config/config.env.example src/config/config.env
 | `GRAPH_TENANT_ID`, `GRAPH_CLIENT_ID`, `GRAPH_CLIENT_SECRET` | Entra app registration used to send email through Microsoft Graph (Mail.Send application permission) |
 | `GRAPH_MAIL_SENDER` | Mailbox the email is sent from (`no.reply@franklintn.gov`) |
 | `GRAPH_LOGIN_HOST`, `GRAPH_API_HOST` | Optional. Default to the commercial endpoints, which GCC uses |
+| `EMAIL_SEND_ENABLED` | Must be exactly `true` for the notification route to send the defendant's email; otherwise it answers 503 and saves nothing |
+| `EMAIL_DEV_OVERRIDE_TO` | Development only: while set, every email goes to this address instead of the defendant's (the subject says who it was for) |
 | `ENTRA_URL` | Azure Entra ID validation endpoint |
 
 Example `.env`:

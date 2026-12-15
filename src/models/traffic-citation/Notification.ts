@@ -12,6 +12,8 @@ export default (sequelize: Sequelize, dataTypes: typeof DataTypes) => {
     declare kind: Types.NotificationKind
     declare status: Types.NotificationStatus
     declare groupId: string | null
+    declare sentAt: Date | null
+    declare sendError: string | null
     declare uuid: string
     declare createdAt: Date
     declare createdBy: string
@@ -44,6 +46,12 @@ export default (sequelize: Sequelize, dataTypes: typeof DataTypes) => {
     },
     groupId: {
       type: dataTypes.UUID
+    },
+    sentAt: {
+      type: dataTypes.DATE
+    },
+    sendError: {
+      type: dataTypes.STRING(500)
     },
     uuid: {
       type: dataTypes.UUID,

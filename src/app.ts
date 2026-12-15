@@ -29,7 +29,7 @@ import healthRoutes from '@/routes/health'
 app.use('/health', healthRoutes)
 
 app.use(pinoHttp({ logger }))
-app.use(express.json()) // Request body parser
+app.use(express.json({ limit: '1mb' })) // Request body parser
 app.use(helmet())
 app.use(hpp())
 app.use(csp) // Content security policy
