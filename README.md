@@ -53,6 +53,9 @@ cp src/config/config.env.example src/config/config.env
 | `TRAFFIC_CITATION_TOKEN_SECRET` | Secret that signs the defendant's short-lived token (random value, different in each environment) |
 | `TRAFFIC_CITATION_TOKEN_TTL` | Defendant token lifetime (default `20m`) |
 | `TRAFFIC_CITATION_MAX_UPLOAD_BYTES` | Largest proof file accepted (default 10 MB) |
+| `GRAPH_TENANT_ID`, `GRAPH_CLIENT_ID`, `GRAPH_CLIENT_SECRET` | Entra app registration used to send email through Microsoft Graph (Mail.Send application permission) |
+| `GRAPH_MAIL_SENDER` | Mailbox the email is sent from (`no.reply@franklintn.gov`) |
+| `GRAPH_LOGIN_HOST`, `GRAPH_API_HOST` | Optional. Default to the commercial endpoints, which GCC uses |
 | `ENTRA_URL` | Azure Entra ID validation endpoint |
 
 Example `.env`:
