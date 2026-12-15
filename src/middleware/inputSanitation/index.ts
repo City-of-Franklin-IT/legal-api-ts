@@ -18,8 +18,16 @@ export default (req: Request, res: Response, next: NextFunction) => {
     return value;
   };
 
+  // The one exception: the defendant's email HTML on the notification route. It is never stored or shown in a browser, it is only
+  // sent to the address saved on the request, and staff alone can post it; escaping its < and > would send the tags as plain text.
+  const rawEmailHtml = /\/request\/[^/]+\/notification$/.test(req.path) && typeof req.body?.email?.html === 'string' ? req.body.email.html : undefined
+
   if (req.body) {
     req.body = sanitizeValue(req.body);
+  }
+
+  if (rawEmailHtml !== undefined && req.body?.email) {
+    req.body.email.html = rawEmailHtml;
   }
 
   next();
