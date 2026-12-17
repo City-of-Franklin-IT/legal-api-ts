@@ -8,7 +8,6 @@ import { newPublicNumber, resolveRequest, offensesOf } from '@/utils/requestGrou
 import detectFileType from '@/utils/detectFileType'
 import cleanFileName from '@/utils/cleanFileName'
 import { sequelize, Requester, RequestGroup, Offense, Approval, Attachment } from '@/models/traffic-citation'
-import { sendAttachment } from './attachment'
 
 // Types
 import { Request, Response, NextFunction } from 'express'
@@ -24,10 +23,10 @@ const OPEN_FOR_PROOF: Types.Outcome[] = ['SUBMITTED', 'UNDER_REVIEW', 'MORE_INFO
 // A defendant can replace a certificate that was not what the court needed, but not without limit
 const MAX_CERTIFICATE_FILES = 5
 
-// The defendant's own proof, plus the court's letters that were shared with them (staff uploads are internal otherwise)
+// The defendant's own files only: staff uploads (the court's letters) are internal and never shown to them
 const visibleToRequester = (parentIds: string[]) => ({
   parentId: { [Op.in]: parentIds },
-  [Op.or]: [{ isInternal: { [Op.or]: [false, null] } }, { sharedWithRequester: true }]
+  isInternal: { [Op.or]: [false, null] }
 })
 
 const digits = (value: string) => value.replace(/\D/g, '')
@@ -186,21 +185,6 @@ export const getAttachments = asyncHandler(async (req: Request, res: Response) =
     success: true,
     data: attachments.map(({ uuid, offenseUuid, fileName, contentType, fileSize, createdAt, isInternal, kind }) => ({ uuid, offenseUuid, fileName, contentType, fileSize, createdAt, fromCourt: !!isInternal, kind }))
   })
-})
-
-//@desc    Download one of the requester's non-internal attachments
-//@route   GET /api/v2/legal/traffic-citation/public/attachment/:uuid/download
-//@access  Requester token
-export const downloadAttachment = asyncHandler(async (req: Request<{ uuid: string }>, res: Response, next: NextFunction) => {
-  const attachment = await Attachment.unscoped().findOne({
-    where: { ...visibleToRequester(req.requesterGroup!.members.map(member => member.uuid)), uuid: req.params.uuid }
-  }) as AttachmentRecord | null
-
-  if(!attachment) {
-    return next(new ErrorResponse(`Unable to return attachment by uuid ${ req.params.uuid }`, 404))
-  }
-
-  sendAttachment(res, attachment)
 })
 
 //@desc    Upload proof for one of the requester's offenses (multipart: file field "attachment", optional caption)

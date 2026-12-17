@@ -131,7 +131,6 @@ Base URL: `/api/v2/legal/traffic-citation`
 | POST | `/public/offense/:uuid/attachment` | Upload the proof file (one per offense; a second only after the court asks for more info) |
 | POST | `/public/offense/:uuid/certificate` | Return the driving school Certificate of Completion (multipart, field `attachment`); only once approved and until staff confirm it |
 | GET | `/public/attachment` | List the defendant's proof files |
-| GET | `/public/attachment/:uuid/download` | Download one |
 
 **Staff** (Entra token with the `citation.admin` role)
 

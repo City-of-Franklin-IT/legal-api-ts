@@ -108,7 +108,6 @@ export interface AttachmentInterface extends BaseInterface {
   attachment: Buffer
   caption: string | null
   isInternal: boolean | null
-  sharedWithRequester: boolean | null
   /** NULL = proof file; CERTIFICATE = the driving school Certificate of Completion */
   kind: AttachmentKind | null
 }

@@ -16,7 +16,6 @@ export default (sequelize: Sequelize, dataTypes: typeof DataTypes) => {
     declare attachment: Buffer
     declare caption: string | null
     declare isInternal: boolean | null
-    declare sharedWithRequester: boolean | null
     declare kind: Types.AttachmentKind | null
     declare uuid: string
     declare createdAt: Date
@@ -64,9 +63,6 @@ export default (sequelize: Sequelize, dataTypes: typeof DataTypes) => {
       type: dataTypes.TEXT
     },
     isInternal: {
-      type: dataTypes.BOOLEAN
-    },
-    sharedWithRequester: {
       type: dataTypes.BOOLEAN
     },
     kind: {
