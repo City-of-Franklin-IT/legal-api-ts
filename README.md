@@ -57,7 +57,7 @@ cp src/config/config.env.example src/config/config.env
 | `GRAPH_MAIL_SENDER` | Mailbox the email is sent from (`no.reply@franklintn.gov`) |
 | `GRAPH_LOGIN_HOST`, `GRAPH_API_HOST` | Optional. Default to the commercial endpoints, which GCC uses |
 | `EMAIL_SEND_ENABLED` | Must be exactly `true` for the notification route to send the defendant's email; otherwise it answers 503 and saves nothing |
-| `EMAIL_DEV_OVERRIDE_TO` | While set, every email goes to this address instead of the defendant's (the subject says who it was for). Use it on every test deployment, development or production build |
+| `EMAIL_DEV_OVERRIDE_TO` | While set, every email goes to this address instead of the defendant's. Use it on every test deployment, development or production build |
 | `EMAIL_ALLOW_REAL_RECIPIENTS` | Without `EMAIL_DEV_OVERRIDE_TO`, email is blocked (503) whatever `NODE_ENV` is, unless this is `true`. Set it only where the app is really live and should email real defendants |
 | `ENTRA_URL` | Azure Entra ID validation endpoint |
 

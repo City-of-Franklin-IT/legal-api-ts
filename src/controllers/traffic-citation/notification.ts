@@ -111,8 +111,7 @@ export const createNotification = asyncHandler(async (req: Request<{ uuid: strin
     }
 
     const { html, attachments } = withInlinePictures(email!.html!)
-    // While the override is on, the subject says who the email was meant for (the address itself never goes in the log)
-    const subject = override.length > 0 ? `[DEV, for ${ request.email }] ${ email!.subject }` : email!.subject!
+    const subject = email!.subject!
 
     try {
       await sendMail({ to, subject, body: html, html: true, attachments })
