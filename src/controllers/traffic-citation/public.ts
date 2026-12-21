@@ -228,8 +228,9 @@ export const createAttachment = asyncHandler(async (req: Request<{ uuid: string 
   const fileType = detectFileType(file.buffer)!
 
   const created = await sequelize.transaction(async (transaction) => {
+    // Filed under the request the offense is on (in a linked pair that is not always the request the token belongs to)
     const attachment = await Attachment.create({
-      parentId: requester.uuid,
+      parentId: offense.parentId,
       offenseUuid: offense.uuid,
       fileName: cleanFileName(file.originalname, 'proof'),
       contentType: fileType.mime,
