@@ -90,6 +90,7 @@ export const createNotification = asyncHandler(async (req: Request<{ uuid: strin
   const fits =
     kind === 'CANCELLED' ? standing === 'CANCELLED' :
     kind === 'DRIVING_SCHOOL' ? !group && request.requestType === 'DRIVING_SCHOOL' && decided :
+    kind === 'CERTIFICATE' ? standing === 'COMPLETED' && offenses.some(offense => offense.offenseType === 'DRIVING_SCHOOL' && !!offense.certificateApprovedAt) :
     kind === 'MORE_INFO' ? (!group ? request.requestType === 'CORRECTABLE' : true) && standing === 'MORE_INFO' :
     (!group ? request.requestType === 'CORRECTABLE' : true) && decided
 

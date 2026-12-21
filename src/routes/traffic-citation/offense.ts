@@ -1,5 +1,5 @@
 import { Router } from "express"
-import { createDecision, setCertificateReceived } from '@/controllers/traffic-citation/offense'
+import { createDecision, setCertificateReceived, setCertificateApproved } from '@/controllers/traffic-citation/offense'
 import { entra } from "@/middleware/auth"
 import { requireRole } from "@/utils/requireRole"
 import rateLimiter from "@/middleware/rateLimiter"
@@ -18,5 +18,9 @@ router
 router
   .route('/:uuid/certificate')
   .post(setCertificateReceived)
+
+router
+  .route('/:uuid/certificate/approval')
+  .post(setCertificateApproved)
 
 export default router

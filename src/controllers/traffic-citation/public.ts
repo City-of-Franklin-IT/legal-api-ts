@@ -164,6 +164,7 @@ export const getMe = asyncHandler(async (req: Request, res: Response) => {
         amount: offense.amount,
         staffNote: offense.outcome === 'MORE_INFO' ? offense.staffNote : null,
         certificateReceivedAt: offense.offenseType === 'DRIVING_SCHOOL' ? offense.certificateReceivedAt : null,
+        certificateApprovedAt: offense.offenseType === 'DRIVING_SCHOOL' ? offense.certificateApprovedAt : null,
         attachments: attachments
           .filter(attachment => attachment.offenseUuid === offense.uuid)
           .map(({ uuid, fileName, fileSize, createdAt, isInternal, kind }) => ({ uuid, fileName, fileSize, createdAt, fromCourt: !!isInternal, kind }))

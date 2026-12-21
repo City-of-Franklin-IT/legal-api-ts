@@ -22,12 +22,12 @@ export type RequestStatus = 'SUBMITTED' | 'UNDER_REVIEW' | 'MORE_INFO' | 'AWAITI
 // Anything still waiting on staff comes first (Under review once staff have started on any part, Submitted before that),
 // then anything waiting on the defendant (more information, then the driving school certificate of an approved driving school
 // request). A request is Cancelled only when every offense is (cancelling is for the whole request).
-export const deriveStatus = (offenses: Array<Pick<Types.OffenseInterface, 'outcome'> & Partial<Pick<Types.OffenseInterface, 'offenseType' | 'certificateReceivedAt'>>>): RequestStatus => {
+export const deriveStatus = (offenses: Array<Pick<Types.OffenseInterface, 'outcome'> & Partial<Pick<Types.OffenseInterface, 'offenseType' | 'certificateApprovedAt'>>>): RequestStatus => {
   if(offenses.length > 0 && offenses.every(offense => offense.outcome === 'CANCELLED')) return 'CANCELLED'
   if(offenses.some(offense => offense.outcome === 'UNDER_REVIEW')) return 'UNDER_REVIEW'
   if(offenses.some(offense => offense.outcome === 'SUBMITTED')) return 'SUBMITTED'
   if(offenses.some(offense => offense.outcome === 'MORE_INFO')) return 'MORE_INFO'
-  if(offenses.some(offense => offense.offenseType === 'DRIVING_SCHOOL' && offense.outcome === 'APPROVED' && !offense.certificateReceivedAt)) return 'AWAITING_CERTIFICATE'
+  if(offenses.some(offense => offense.offenseType === 'DRIVING_SCHOOL' && offense.outcome === 'APPROVED' && !offense.certificateApprovedAt)) return 'AWAITING_CERTIFICATE'
 
   return 'COMPLETED'
 }
@@ -89,7 +89,7 @@ export const getRequests = asyncHandler(async (req: Request<{}, {}, {}, { search
     where,
     attributes: ['uuid', 'groupId', 'requestNumber', 'requestType', 'firstName', 'lastName', 'email', 'citationNumber', 'licenseState', 'licenseNumber', 'courtDate', 'spanish', 'createdAt'],
     include: [
-      { model: Offense, attributes: ['offenseType', 'outcome', 'certificateReceivedAt'], include: [{ model: Approval, attributes: ['outcome'] }] }
+      { model: Offense, attributes: ['offenseType', 'outcome', 'certificateReceivedAt', 'certificateApprovedAt'], include: [{ model: Approval, attributes: ['outcome'] }] }
     ],
     order: [['createdAt', 'desc'], [Offense, Approval, 'createdAt', 'asc']]
   }) as Array<RequesterRecord & { Offenses: Array<OffenseRecord & { Approvals: Array<{ outcome: Types.Outcome }> }> }>
@@ -129,11 +129,13 @@ export const getRequests = asyncHandler(async (req: Request<{}, {}, {}, { search
         lastName: primary.lastName,
         email: primary.email,
         citationNumber: primary.citationNumber,
+        licenseNumber: primary.licenseNumber,
+        licenseState: primary.licenseState,
         courtDate: primary.courtDate,
         spanish: !!primary.spanish,
         createdAt: oldestFirst[0].createdAt,
         status: deriveStatus(offenses),
-        offenses: offenses.map(({ offenseType, outcome, certificateReceivedAt }) => ({ offenseType, outcome, certificateReceivedAt })),
+        offenses: offenses.map(({ offenseType, outcome, certificateReceivedAt, certificateApprovedAt }) => ({ offenseType, outcome, certificateReceivedAt, certificateApprovedAt })),
         duplicate: members.some(member => isDuplicate(member)),
         replied: defendantReplied(offenses)
       }
@@ -178,7 +180,7 @@ export const getRequest = asyncHandler(async (req: Request<{ uuid: string }>, re
   const others = await Requester.findAll({
     where: { uuid: { [Op.notIn]: memberIds } },
     attributes: ['uuid', 'groupId', 'requestNumber', 'requestType', 'email', 'phone', 'citationNumber', 'licenseState', 'licenseNumber', 'createdAt'],
-    include: [{ model: Offense, attributes: ['offenseType', 'outcome', 'certificateReceivedAt'] }],
+    include: [{ model: Offense, attributes: ['offenseType', 'outcome', 'certificateReceivedAt', 'certificateApprovedAt'] }],
     order: [['createdAt', 'desc']]
   }) as Array<RequesterRecord & { Offenses: OffenseRecord[] }>
 
@@ -265,7 +267,7 @@ export const cancelRequest = asyncHandler(async (req: Request<{ uuid: string }>,
   await sequelize.transaction(async (transaction) => {
     for(const offense of offenses.filter(offense => offense.outcome !== 'CANCELLED')) {
       await Approval.create({ parentId: offense.uuid, outcome: 'CANCELLED', amount: null, comment: null, createdBy: updatedBy } as Types.ApprovalInterface, { transaction })
-      await offense.update({ outcome: 'CANCELLED', amount: null, staffNote: null, certificateReceivedAt: null, certificateReceivedBy: null, updatedBy }, { transaction })
+      await offense.update({ outcome: 'CANCELLED', amount: null, staffNote: null, certificateReceivedAt: null, certificateReceivedBy: null, certificateApprovedAt: null, certificateApprovedBy: null, updatedBy }, { transaction })
     }
   })
 

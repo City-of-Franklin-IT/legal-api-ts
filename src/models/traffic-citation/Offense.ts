@@ -14,6 +14,7 @@ export default (sequelize: Sequelize, dataTypes: typeof DataTypes) => {
     declare amount: number | null
     declare staffNote: string | null
     declare certificateReceivedAt: Date | null
+    declare certificateApprovedAt: Date | null
     declare certificateReceivedBy: string | null
     declare uuid: string
     declare createdAt: Date
@@ -64,6 +65,12 @@ export default (sequelize: Sequelize, dataTypes: typeof DataTypes) => {
       type: dataTypes.DATE
     },
     certificateReceivedBy: {
+      type: dataTypes.STRING(255)
+    },
+    certificateApprovedAt: {
+      type: dataTypes.DATE
+    },
+    certificateApprovedBy: {
       type: dataTypes.STRING(255)
     },
     uuid: {

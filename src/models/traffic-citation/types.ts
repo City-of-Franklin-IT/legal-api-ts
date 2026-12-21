@@ -18,7 +18,7 @@ export type Outcome = typeof OUTCOMES[number]
 export const ATTACHMENT_KINDS = ['CERTIFICATE'] as const
 export type AttachmentKind = typeof ATTACHMENT_KINDS[number]
 
-export const NOTIFICATION_KINDS = ['MORE_INFO', 'COMPLETED', 'DRIVING_SCHOOL', 'CANCELLED'] as const
+export const NOTIFICATION_KINDS = ['MORE_INFO', 'COMPLETED', 'DRIVING_SCHOOL', 'CANCELLED', 'CERTIFICATE'] as const
 export type NotificationKind = typeof NOTIFICATION_KINDS[number]
 
 export const NOTIFICATION_STATUSES = ['PENDING', 'NOTIFIED'] as const
@@ -71,6 +71,8 @@ export interface OffenseInterface {
   /** Driving school only: when staff confirmed the Certificate of Completion (NULL while it is still awaited) and who */
   certificateReceivedAt: Date | null
   certificateReceivedBy: string | null
+  certificateApprovedAt: Date | null
+  certificateApprovedBy: string | null
   uuid: string
   createdAt: Date
   updatedAt: Date

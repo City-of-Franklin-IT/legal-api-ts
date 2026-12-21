@@ -113,7 +113,7 @@ export const createDecision = asyncHandler(async (req: Request<{ uuid: string },
       amount: cleanAmount,
       staffNote: outcome === 'MORE_INFO' ? cleanComment : null,
       // Leaving Approved takes back the confirmed certificate; approving again (new fees, say) keeps it
-      ...(offense.offenseType === 'DRIVING_SCHOOL' && outcome !== 'APPROVED' ? { certificateReceivedAt: null, certificateReceivedBy: null } : {}),
+      ...(offense.offenseType === 'DRIVING_SCHOOL' && outcome !== 'APPROVED' ? { certificateReceivedAt: null, certificateReceivedBy: null, certificateApprovedAt: null, certificateApprovedBy: null } : {}),
       updatedBy
     }, { transaction })
 
@@ -179,12 +179,58 @@ export const setCertificateReceived = asyncHandler(async (req: Request<{ uuid: s
     await offense.update({
       certificateReceivedAt: received ? new Date() : null,
       certificateReceivedBy: received ? updatedBy : null,
+      // Taking back "received" also takes back the approval that rested on it
+      ...(received ? {} : { certificateApprovedAt: null, certificateApprovedBy: null }),
       updatedBy
     }, { transaction })
 
     // The history keeps who confirmed (or took back) the certificate and when; confirming twice adds nothing
     if(changed) {
       await Approval.create({ parentId: offense.uuid, outcome: received ? 'CERTIFICATE_RECEIVED' : 'CERTIFICATE_UNDONE', amount: null, comment: null, createdBy: updatedBy } as unknown as Types.ApprovalInterface, { transaction })
+    }
+  })
+
+  res.status(200).json({ success: true, data: offense })
+})
+
+//@desc    The court approves (or takes back approval of) the driving school Certificate of Completion after reviewing it. Approving
+//         also marks it received. Body: { approved?: boolean }, default true. Telling the defendant is a separate answer (a notification).
+//@route   POST /api/v2/legal/traffic-citation/offense/:uuid/certificate/approval
+//@access  citation.admin
+export const setCertificateApproved = asyncHandler(async (req: Request<{ uuid: string }, {}, { approved?: boolean }>, res: Response<ControllerResponse & { data: Types.OffenseInterface }>, next: NextFunction) => {
+  const offense = await Offense.findOne({ where: { uuid: req.params.uuid } }) as OffenseRecord | null
+
+  if(!offense) {
+    return next(new ErrorResponse(`Unable to find offense by uuid ${ req.params.uuid }`, 404))
+  }
+
+  if(offense.offenseType !== 'DRIVING_SCHOOL') {
+    return next(new ErrorResponse('Only a driving school request has a certificate', 400))
+  }
+
+  if(offense.outcome !== 'APPROVED') {
+    return next(new ErrorResponse('The driving school request must be approved first', 409))
+  }
+
+  const approved = req.body.approved !== false
+  const { updatedBy } = editorTracking(req)
+  const changed = approved !== !!offense.certificateApprovedAt
+  const alsoReceived = approved && !offense.certificateReceivedAt
+
+  await sequelize.transaction(async (transaction) => {
+    await offense.update({
+      certificateApprovedAt: approved ? new Date() : null,
+      certificateApprovedBy: approved ? updatedBy : null,
+      ...(alsoReceived ? { certificateReceivedAt: new Date(), certificateReceivedBy: updatedBy } : {}),
+      updatedBy
+    }, { transaction })
+
+    if(alsoReceived) {
+      await Approval.create({ parentId: offense.uuid, outcome: 'CERTIFICATE_RECEIVED', amount: null, comment: null, createdBy: updatedBy } as unknown as Types.ApprovalInterface, { transaction })
+    }
+
+    if(changed) {
+      await Approval.create({ parentId: offense.uuid, outcome: approved ? 'CERTIFICATE_APPROVED' : 'CERTIFICATE_APPROVAL_UNDONE', amount: null, comment: null, createdBy: updatedBy } as unknown as Types.ApprovalInterface, { transaction })
     }
   })
 
