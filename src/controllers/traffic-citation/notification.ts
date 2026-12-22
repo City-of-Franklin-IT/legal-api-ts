@@ -4,8 +4,8 @@ import editorTracking from '@/utils/editorTracking'
 import { Notification } from '@/models/traffic-citation'
 import { resolveRequest, offensesOf } from '@/utils/requestGroup'
 import logger from '@/utils/logger'
-import { sendMail, getMailConfig, parseRecipients, MailConfigError, type MailAttachment } from '@/utils/graphMail'
-import { EMAIL_PICTURES } from '@/utils/emailAssets'
+import { sendMail, getMailConfig, parseRecipients, MailConfigError } from '@/utils/graphMail'
+import { withInlinePictures } from '@/utils/emailAssets'
 import { deriveStatus } from './requester'
 
 // Types
@@ -20,22 +20,6 @@ const MAX_SUBJECT = 200
 const MAX_HTML = 500_000
 
 interface EmailBody { subject?: string, html?: string }
-
-/** The email's letterhead pictures: the HTML says src="header.png", the message carries the files inline and shows them through cid:. */
-const withInlinePictures = (html: string): { html: string, attachments: MailAttachment[] } => {
-  const attachments: MailAttachment[] = []
-  let out = html
-
-  for(const picture of EMAIL_PICTURES) {
-    const placeholder = `src="${ picture.placeholder }"`
-    if(!out.includes(placeholder)) continue
-
-    out = out.split(placeholder).join(`src="cid:${ picture.cid }"`)
-    attachments.push({ name: picture.name, contentType: 'image/png', content: picture.base64, contentId: picture.cid })
-  }
-
-  return { html: out, attachments }
-}
 
 //@desc    Record the answer to "Ready to notify defendant?": NOTIFIED (yes, the email phase sends it) or PENDING. For a linked
 //         group the row carries the group's id, and it is only accepted once every offense in the group has been reviewed.

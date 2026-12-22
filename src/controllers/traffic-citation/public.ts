@@ -5,6 +5,7 @@ import { ErrorResponse } from '@/utils/errorResponse'
 import { isCalendarDate } from './dates'
 import { signRequesterToken } from '@/utils/requesterToken'
 import { newPublicNumber, resolveRequest, offensesOf } from '@/utils/requestGroup'
+import { sendConfirmationEmail } from '@/utils/confirmationEmail'
 import detectFileType from '@/utils/detectFileType'
 import cleanFileName from '@/utils/cleanFileName'
 import { sequelize, Requester, RequestGroup, Offense, Approval, Attachment } from '@/models/traffic-citation'
@@ -98,6 +99,9 @@ export const createRequest = asyncHandler(async (req: Request<{}, {}, CreateBody
   })
 
   const first = created.requesters[0]
+
+  // The confirmation goes out in the background: the defendant's submission never waits on, or fails because of, the email
+  void sendConfirmationEmail(first.email, { number: groupNumber ?? first.requestNumber!, citationNumber: first.citationNumber, spanish: first.spanish })
 
   res.status(201).json({
     success: true,
