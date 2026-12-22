@@ -11,13 +11,11 @@ export type OffenseType = typeof OFFENSE_TYPES[number]
 export const OUTCOMES = ['SUBMITTED', 'UNDER_REVIEW', 'CANCELLED', 'APPROVED', 'NOT_APPROVED', 'REDUCED', 'MORE_INFO', 'NOT_APPROVED_HISTORY', 'NOT_APPROVED_CHARGE'] as const
 export type Outcome = typeof OUTCOMES[number]
 
-// What the defendant is told about. A row is written each time staff answer "Ready to notify defendant?":
-// NOTIFIED when they say yes (the email phase sends it), PENDING when they save without notifying.
-// The latest row for a request decides whether a notification is still owed.
 // attachment.kind: NULL is ordinary proof; CERTIFICATE is the defendant's driving school Certificate of Completion
 export const ATTACHMENT_KINDS = ['CERTIFICATE'] as const
 export type AttachmentKind = typeof ATTACHMENT_KINDS[number]
 
+// One notification row is written each time staff answer "Ready to notify defendant?" (NOTIFIED = yes, PENDING = email failed)
 export const NOTIFICATION_KINDS = ['MORE_INFO', 'COMPLETED', 'DRIVING_SCHOOL', 'CANCELLED', 'CERTIFICATE'] as const
 export type NotificationKind = typeof NOTIFICATION_KINDS[number]
 
@@ -37,7 +35,7 @@ export interface RequesterInterface {
   dob: string | null
   dueDate: string | null
   courtDate: string | null
-  /** The defendant chose Spanish: every email and message to them goes out in Spanish */
+  /** The defendant chose Spanish: emails to them go out in Spanish */
   spanish: boolean
   requestNumber: string | null
   /** The request_group this request is linked to (NULL = not linked, a group of one) */
@@ -47,8 +45,7 @@ export interface RequesterInterface {
   updatedAt: Date
 }
 
-// Links a driving school request and a correctable request for the same citation (made at submission or by staff).
-// Each member keeps its own uuid and request number; the group has its own number, one payable-by date and one notification.
+// Links a driving school and a correctable request for the same citation; the group has its own number, payable-by date and notification
 export interface RequestGroupInterface {
   id: number
   groupNumber: string
@@ -68,7 +65,7 @@ export interface OffenseInterface {
   outcome: Outcome
   amount: number | null
   staffNote: string | null
-  /** Driving school only: when staff confirmed the Certificate of Completion (NULL while it is still awaited) and who */
+  /** Driving school only: when staff confirmed (received) and approved the Certificate of Completion, and who */
   certificateReceivedAt: Date | null
   certificateReceivedBy: string | null
   certificateApprovedAt: Date | null
@@ -85,9 +82,9 @@ export interface NotificationInterface extends Omit<BaseInterface, 'updatedBy' |
   kind: NotificationKind
   status: NotificationStatus
   groupId: string | null
-  /** When the email went out (null when nothing was sent, or sending failed). */
+  /** When the email went out (null when nothing was sent or sending failed) */
   sentAt: Date | null
-  /** Why the email could not be sent (status stays PENDING so staff can retry). */
+  /** Why the email could not be sent (status stays PENDING) */
   sendError: string | null
 }
 
@@ -115,6 +112,13 @@ export interface AttachmentInterface extends BaseInterface {
 }
 
 export type RequesterCreateInterface = Pick<RequesterInterface, 'requestType' | 'citationNumber' | 'firstName' | 'lastName' | 'email' | 'phone' | 'licenseNumber' | 'licenseState' | 'dob' | 'courtDate' | 'spanish'>
+
+export type RequesterRecord = Model<RequesterInterface> & RequesterInterface
+export type GroupRecord = Model<RequestGroupInterface> & RequestGroupInterface
+export type OffenseRecord = Model<OffenseInterface> & OffenseInterface
+export type ApprovalRecord = Model<ApprovalInterface> & ApprovalInterface
+export type AttachmentRecord = Model<AttachmentInterface> & AttachmentInterface
+export type NotificationRecord = Model<NotificationInterface> & NotificationInterface
 
 export interface DatabaseInterface {
   sequelize: Sequelize

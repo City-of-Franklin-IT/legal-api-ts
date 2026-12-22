@@ -10,23 +10,19 @@ import { deriveStatus } from './requester'
 
 // Types
 import { Request, Response, NextFunction } from 'express'
-import { Model } from 'sequelize'
 import { ControllerResponse } from '@/controllers/types'
 import * as Types from '@/models/traffic-citation/types'
-
-type NotificationRecord = Model<Types.NotificationInterface> & Types.NotificationInterface
 
 const MAX_SUBJECT = 200
 const MAX_HTML = 500_000
 
 interface EmailBody { subject?: string, html?: string }
 
-//@desc    Record the answer to "Ready to notify defendant?": NOTIFIED (yes, the email phase sends it) or PENDING. For a linked
-//         group the row carries the group's id, and it is only accepted once every offense in the group has been reviewed.
-//         The kind must match where the request stands, so a row can never claim something that did not happen.
-//         With `email` ({ subject, html }) and status NOTIFIED the defendant's email is sent first (to the request's own address; while
-//         EMAIL_DEV_OVERRIDE_TO is set, to that address instead). Not configured, turned off, or no override and real recipients not allowed: 503, nothing saved. A send that fails:
-//         502, and the row is saved as PENDING with the reason, so staff can try again. Without `email` the answer is only recorded.
+//@desc    Record the answer to "Ready to notify defendant?" (NOTIFIED or PENDING). Accepted only when the kind fits where the
+//         request stands and every offense in its group has been reviewed.
+//         With `email` ({ subject, html }) and NOTIFIED the email is sent first (to EMAIL_DEV_OVERRIDE_TO when set). Mail not
+//         configured, turned off or blocked: 503, nothing saved. A failed send: 502, saved as PENDING with the reason.
+//         Without `email` the answer is only recorded.
 //@route   POST /api/v2/legal/traffic-citation/request/:uuid/notification
 //@access  citation.admin
 export const createNotification = asyncHandler(async (req: Request<{ uuid: string }, {}, { kind?: Types.NotificationKind, status?: Types.NotificationStatus, email?: EmailBody }>, res: Response<ControllerResponse & { data: Types.NotificationInterface }>, next: NextFunction) => {
@@ -39,9 +35,7 @@ export const createNotification = asyncHandler(async (req: Request<{ uuid: strin
       return next(new ErrorResponse('Email sending is turned off (EMAIL_SEND_ENABLED is not true)', 503))
     }
 
-    // Safeguard: whatever NODE_ENV says, an email only goes to the override address. Sending to real defendants has to be asked
-    // for on purpose with EMAIL_ALLOW_REAL_RECIPIENTS=true, which is set only where the app is really live (test deployments,
-    // development or production builds alike, keep the override instead).
+    // Safeguard: real defendants get email only when EMAIL_ALLOW_REAL_RECIPIENTS=true, which is set only where the app is live
     if(parseRecipients(process.env.EMAIL_DEV_OVERRIDE_TO).length === 0 && process.env.EMAIL_ALLOW_REAL_RECIPIENTS !== 'true') {
       return next(new ErrorResponse('Email sending is blocked: set EMAIL_DEV_OVERRIDE_TO (test address), or EMAIL_ALLOW_REAL_RECIPIENTS=true where the app is live', 503))
     }
@@ -66,11 +60,10 @@ export const createNotification = asyncHandler(async (req: Request<{ uuid: strin
   const { requester: request, group, members } = found
   const offenses = await offensesOf(members)
   const standing = deriveStatus(offenses)
-  // Every offense is decided: nothing is owed to the defendant about it later except the certificate, which is not a notification
+  // Every offense is decided (the certificate is not a notification)
   const decided = standing === 'COMPLETED' || standing === 'AWAITING_CERTIFICATE'
 
-  // The defendant is told once, when every offense (in every linked request) has been reviewed: nothing is owed while any
-  // offense is still Submitted or Under review. deriveStatus puts those first, so a COMPLETED, AWAITING_CERTIFICATE or MORE_INFO standing means none is.
+  // The defendant is told once, when no offense in any linked request is still Submitted or Under review (deriveStatus ranks those first)
   const fits =
     kind === 'CANCELLED' ? standing === 'CANCELLED' :
     kind === 'DRIVING_SCHOOL' ? !group && request.requestType === 'DRIVING_SCHOOL' && decided :
@@ -120,7 +113,7 @@ export const createNotification = asyncHandler(async (req: Request<{ uuid: strin
     status,
     sentAt,
     createdBy
-  } as Types.NotificationInterface) as NotificationRecord
+  } as Types.NotificationInterface) as Types.NotificationRecord
 
   res.status(201).json({ success: true, data: notification })
 })

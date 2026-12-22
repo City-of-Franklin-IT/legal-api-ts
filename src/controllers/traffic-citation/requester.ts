@@ -7,21 +7,19 @@ import { resolveRequest, offensesOf, sameCitation, GroupRecord } from '@/utils/r
 
 // Types
 import { Request, Response, NextFunction } from 'express'
-import { Model } from 'sequelize'
 import { ControllerResponse } from '@/controllers/types'
 import * as Types from '@/models/traffic-citation/types'
 
-type RequesterRecord = Model<Types.RequesterInterface> & Types.RequesterInterface
-type OffenseRecord = Model<Types.OffenseInterface> & Types.OffenseInterface
+type RequesterRecord = Types.RequesterRecord
+type OffenseRecord = Types.OffenseRecord
 
 const defendantReplied = (offenses: Array<{ outcome: Types.Outcome, Approvals: Array<{ outcome: Types.Outcome }> }>): boolean =>
   offenses.some(offense => offense.outcome === 'SUBMITTED' && offense.Approvals.filter(approval => !approval.outcome.startsWith('CERTIFICATE_')).slice(-1)[0]?.outcome === 'MORE_INFO')
 
 export type RequestStatus = 'SUBMITTED' | 'UNDER_REVIEW' | 'MORE_INFO' | 'AWAITING_CERTIFICATE' | 'COMPLETED' | 'CANCELLED'
 
-// Anything still waiting on staff comes first (Under review once staff have started on any part, Submitted before that),
-// then anything waiting on the defendant (more information, then the driving school certificate of an approved driving school
-// request). A request is Cancelled only when every offense is (cancelling is for the whole request).
+// Waiting on staff comes first (Under review, then Submitted), then waiting on the defendant (More info, then the certificate).
+// Cancelled only when every offense is.
 export const deriveStatus = (offenses: Array<Pick<Types.OffenseInterface, 'outcome'> & Partial<Pick<Types.OffenseInterface, 'offenseType' | 'certificateApprovedAt'>>>): RequestStatus => {
   if(offenses.length > 0 && offenses.every(offense => offense.outcome === 'CANCELLED')) return 'CANCELLED'
   if(offenses.some(offense => offense.outcome === 'UNDER_REVIEW')) return 'UNDER_REVIEW'
@@ -32,7 +30,7 @@ export const deriveStatus = (offenses: Array<Pick<Types.OffenseInterface, 'outco
   return 'COMPLETED'
 }
 
-// A cancelled request is out of play, so it is neither flagged as a possible duplicate nor counted as one for another request
+// A cancelled request is never flagged as a duplicate nor counted as one
 const isCancelled = (offenses: Array<Pick<Types.OffenseInterface, 'outcome'>>): boolean => deriveStatus(offenses) === 'CANCELLED'
 
 type MatchFields = Pick<Types.RequesterInterface, 'uuid' | 'groupId' | 'citationNumber' | 'licenseState' | 'licenseNumber'>
@@ -51,8 +49,7 @@ const isDuplicateOf = (a: MatchFields, b: MatchFields) => {
   return sameCitation || sameLicense
 }
 
-//@desc    Staff queue: one row per request, or per linked group (its status covers every offense in the group). Cancelled requests are never flagged or counted as duplicates.
-//         A linked group's row carries the group's uuid and number and lists its member requests.
+//@desc    Staff queue: one row per request, or per linked group (status covers every offense in the group)
 //@route   GET /api/v2/legal/traffic-citation/request?searchValue=&requestType=&status=
 //@access  citation.admin
 export const getRequests = asyncHandler(async (req: Request<{}, {}, {}, { searchValue?: string, requestType?: string, status?: string }>, res: Response) => {
@@ -107,7 +104,7 @@ export const getRequests = asyncHandler(async (req: Request<{}, {}, {}, { search
 
   type Row = (typeof requests)[number]
 
-  // One unit per ungrouped request, one per group (members stay newest first, as the query returns them)
+  // One unit per ungrouped request, one per group (members newest first)
   const units = new Map<string, Row[]>()
   requests.forEach(request => units.set(request.groupId ?? request.uuid, [...(units.get(request.groupId ?? request.uuid) ?? []), request]))
 
@@ -147,9 +144,8 @@ export const getRequests = asyncHandler(async (req: Request<{}, {}, {}, { search
   res.status(200).json({ success: true, data })
 })
 
-//@desc    Staff review: the request (or, for a linked group, every request in it) with offenses and decision history,
-//         attachment metadata, possible duplicates, and other requests that could be linked
-//@route   GET /api/v2/legal/traffic-citation/request/:uuid  (the id can be a request number or a group number, 2026-K7M2, or a uuid)
+//@desc    Staff review: the request (every request in a group) with offenses, decision history, attachment metadata, duplicates and linkable requests
+//@route   GET /api/v2/legal/traffic-citation/request/:uuid  (request number, group number or uuid)
 //@access  citation.admin
 export const getRequest = asyncHandler(async (req: Request<{ uuid: string }>, res: Response, next: NextFunction) => {
   const found = await resolveRequest(req.params.uuid)
@@ -192,8 +188,7 @@ export const getRequest = asyncHandler(async (req: Request<{ uuid: string }>, re
 
   const phoneOf = (value: string) => value.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '')
 
-  // Requests that may belong with this one: the same citation (these can be linked, unless both sides are already in a group)
-  // or the same email and phone with a different citation (shown for information only, a link needs the same citation)
+  // Same citation (linkable unless both sides are in a group), or same email and phone (information only)
   const related = active
     .map(other => {
       const sameCitationAs = members.some(member => sameCitation(member, other))
@@ -238,7 +233,7 @@ export const setDueDate = asyncHandler(async (req: Request<{ uuid: string }, {},
     return next(new ErrorResponse(`Unable to update request by uuid ${ req.params.uuid }`, 404))
   }
 
-  // A linked group has one payable-by date for everything it owes
+  // A linked group has one payable-by date
   if(found.group) {
     await found.group.update({ dueDate, updatedBy: editorTracking(req).updatedBy })
 
@@ -250,8 +245,7 @@ export const setDueDate = asyncHandler(async (req: Request<{ uuid: string }, {},
   res.status(200).json({ success: true, data: { dueDate: found.requester.dueDate } })
 })
 
-//@desc    Cancel the whole request (every request in a linked group): every offense that is not already cancelled gets a CANCELLED decision (a history row each),
-//         all in one transaction. Cancelling clears the amount and the More info note on the offense, the history keeps them.
+//@desc    Cancel the whole request (every request in a group): each offense not already cancelled gets a CANCELLED decision, in one transaction
 //@route   POST /api/v2/legal/traffic-citation/request/:uuid/cancel
 //@access  citation.admin
 export const cancelRequest = asyncHandler(async (req: Request<{ uuid: string }>, res: Response<ControllerResponse & { data: { status: RequestStatus } }>, next: NextFunction) => {
@@ -274,7 +268,7 @@ export const cancelRequest = asyncHandler(async (req: Request<{ uuid: string }>,
   res.status(200).json({ success: true, data: { status: 'CANCELLED' } })
 })
 
-//@desc    Reopen a cancelled request (every request in a linked group): every cancelled offense goes back to SUBMITTED (a history row each), in one transaction
+//@desc    Reopen a cancelled request (every request in a group): each cancelled offense goes back to SUBMITTED, in one transaction
 //@route   POST /api/v2/legal/traffic-citation/request/:uuid/reopen
 //@access  citation.admin
 export const reopenRequest = asyncHandler(async (req: Request<{ uuid: string }>, res: Response<ControllerResponse & { data: { status: RequestStatus } }>, next: NextFunction) => {

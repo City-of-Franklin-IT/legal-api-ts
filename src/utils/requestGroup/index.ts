@@ -4,12 +4,12 @@ import { generateRequestNumber, isRequestNumber, normalizeRequestNumber } from '
 import { Requester, RequestGroup, Offense } from '../../models/traffic-citation'
 
 // Types
-import { Model, Transaction } from 'sequelize'
+import { Transaction } from 'sequelize'
 import * as Types from '../../models/traffic-citation/types'
 
-export type RequesterRecord = Model<Types.RequesterInterface> & Types.RequesterInterface
-export type GroupRecord = Model<Types.RequestGroupInterface> & Types.RequestGroupInterface
-type OffenseRecord = Model<Types.OffenseInterface> & Types.OffenseInterface
+export type RequesterRecord = Types.RequesterRecord
+export type GroupRecord = Types.GroupRecord
+type OffenseRecord = Types.OffenseRecord
 
 export interface Resolved {
   /** The request that was asked for (the group's primary when a group was asked for) */
@@ -36,7 +36,7 @@ export const newPublicNumber = async (): Promise<string> => {
   throw new ErrorResponse('Unable to create a request number, please try again', 500)
 }
 
-//@desc    The members of a group, oldest first. `exclude` leaves out one request (used when unlinking).
+//@desc    The members of a group, oldest first
 export const membersOfGroup = async (groupId: string, transaction?: Transaction): Promise<RequesterRecord[]> =>
   await Requester.findAll({ where: { groupId }, order: [['id', 'asc']], transaction }) as RequesterRecord[]
 
@@ -49,8 +49,7 @@ const resolveRequester = async (requester: RequesterRecord): Promise<Resolved> =
   return { requester, group, members }
 }
 
-//@desc    Find what an id points at: a request (by request number or uuid) or a linked group (by group number or uuid).
-//         Either way the answer carries the whole group, so callers work on every member.
+//@desc    Find a request (by request number or uuid) or a linked group (by group number or uuid); the answer always carries the whole group
 export const resolveRequest = async (id: string): Promise<Resolved | null> => {
   const asNumber = isRequestNumber(id)
   const key = asNumber ? normalizeRequestNumber(id) : id
@@ -69,7 +68,7 @@ export const resolveRequest = async (id: string): Promise<Resolved | null> => {
   return primary ? { requester: primary, group, members } : null
 }
 
-//@desc    Same as resolveRequest for a request that is already loaded (the requester token's request)
+//@desc    Same as resolveRequest for a request that is already loaded
 export const resolveMembers = (requester: RequesterRecord): Promise<Resolved> => resolveRequester(requester)
 
 //@desc    Every offense of every member, oldest first
@@ -78,8 +77,7 @@ export const offensesOf = async (members: Array<Pick<Types.RequesterInterface, '
 
 const clean = (value: string | null | undefined) => (value ?? '').trim().toLowerCase()
 
-//@desc    The same citation (used to suggest links; staff can also link any request by number). Requests made with a license number and date of birth instead of a citation number match on the
-//         license (state and number) when neither has a citation number.
+//@desc    The same citation; when neither request has a citation number, the same license (state and number)
 export const sameCitation = (a: Pick<Types.RequesterInterface, 'citationNumber' | 'licenseState' | 'licenseNumber'>, b: Pick<Types.RequesterInterface, 'citationNumber' | 'licenseState' | 'licenseNumber'>): boolean => {
   if(clean(a.citationNumber) && clean(b.citationNumber)) return clean(a.citationNumber) === clean(b.citationNumber)
   if(clean(a.citationNumber) || clean(b.citationNumber)) return false

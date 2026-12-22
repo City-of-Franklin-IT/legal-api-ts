@@ -13,7 +13,7 @@ const getSecret = () => {
   return secret
 }
 
-//@desc    Sign a stateless token that lets a requester submit back to their own request
+//@desc    Sign a stateless token scoped to one request
 export const signRequesterToken = (requesterUuid: string) => {
   return jwt.sign({ scope: SCOPE }, getSecret(), {
     subject: requesterUuid,

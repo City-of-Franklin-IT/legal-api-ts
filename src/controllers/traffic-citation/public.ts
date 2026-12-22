@@ -12,19 +12,14 @@ import { sequelize, Requester, RequestGroup, Offense, Approval, Attachment } fro
 
 // Types
 import { Request, Response, NextFunction } from 'express'
-import { Model } from 'sequelize'
 import * as Types from '@/models/traffic-citation/types'
-
-type RequesterRecord = Model<Types.RequesterInterface> & Types.RequesterInterface
-type OffenseRecord = Model<Types.OffenseInterface> & Types.OffenseInterface
-type AttachmentRecord = Model<Types.AttachmentInterface> & Types.AttachmentInterface
 
 const OPEN_FOR_PROOF: Types.Outcome[] = ['SUBMITTED', 'UNDER_REVIEW', 'MORE_INFO']
 
-// A defendant can replace a certificate that was not what the court needed, but not without limit
+// A defendant may replace a certificate, up to this many files
 const MAX_CERTIFICATE_FILES = 5
 
-// The defendant's own files only: staff uploads (the court's letters) are internal and never shown to them
+// The defendant's own files only: staff uploads are internal
 const visibleToRequester = (parentIds: string[]) => ({
   parentId: { [Op.in]: parentIds },
   isInternal: { [Op.or]: [false, null] }
@@ -38,10 +33,10 @@ const normalizePhone = (value: string) => {
   return d.length === 11 && d.startsWith('1') ? d.slice(1) : d
 }
 
-// BOTH is the combined flow: a driving school request and a correctable request, made together and linked in one group
+// BOTH: a driving school and a correctable request made together and linked in one group
 type CreateBody = Omit<Types.RequesterCreateInterface, 'requestType'> & { requestType: Types.RequestType | 'BOTH', offenses?: Types.OffenseType[] }
 
-//@desc    Initial public submission. Creates the request and its offenses; returns a short-lived token and the offense uuids so proof can be uploaded.
+//@desc    Create a request and its offenses; returns a short-lived token and the offense uuids for proof uploads
 //@route   POST /api/v2/legal/traffic-citation/public/request
 //@access  Public (rate limited)
 export const createRequest = asyncHandler(async (req: Request<{}, {}, CreateBody>, res: Response, next: NextFunction) => {
@@ -51,7 +46,7 @@ export const createRequest = asyncHandler(async (req: Request<{}, {}, CreateBody
     return next(new ErrorResponse('A citation number, or a license number, state and date of birth, is required', 400))
   }
 
-  // The court date is optional (the person may not know it); when given it must be a real date
+  // The court date is optional; when given it must be a real date
   if(courtDate && !isCalendarDate(courtDate)) {
     return next(new ErrorResponse('The court date must be a valid date (YYYY-MM-DD)', 400))
   }
@@ -62,7 +57,7 @@ export const createRequest = asyncHandler(async (req: Request<{}, {}, CreateBody
 
   const contact = { firstName, lastName, email, phone, citationNumber, licenseNumber, licenseState, dob, courtDate: courtDate || null, spanish: spanish === true }
 
-  // One request per kind. The combined flow makes both, linked in a group, from the one set of personal details.
+  // One request per kind; BOTH makes both, linked in a group
   const plan: Array<{ requestType: Types.RequestType, offenseTypes: Types.OffenseType[] }> =
     requestType === 'BOTH' ? [{ requestType: 'DRIVING_SCHOOL', offenseTypes: ['DRIVING_SCHOOL'] }, { requestType: 'CORRECTABLE', offenseTypes: offenses! }] :
     requestType === 'DRIVING_SCHOOL' ? [{ requestType, offenseTypes: ['DRIVING_SCHOOL'] }] :
@@ -80,18 +75,18 @@ export const createRequest = asyncHandler(async (req: Request<{}, {}, CreateBody
       await RequestGroup.create({ uuid: groupUuid!, groupNumber, primaryId: uuids[0], createdBy: null, updatedBy: null } as Types.RequestGroupInterface, { transaction })
     }
 
-    const requesters: RequesterRecord[] = []
-    const allOffenses: OffenseRecord[] = []
+    const requesters: Types.RequesterRecord[] = []
+    const allOffenses: Types.OffenseRecord[] = []
 
     for(const [index, part] of plan.entries()) {
       const requester = await Requester.create({
         uuid: uuids[index], requestNumber: requestNumbers[index], requestType: part.requestType, groupId: groupUuid, ...contact
-      } as Types.RequesterInterface, { transaction }) as RequesterRecord
+      } as Types.RequesterInterface, { transaction }) as Types.RequesterRecord
 
       requesters.push(requester)
 
       for(const offenseType of part.offenseTypes) {
-        allOffenses.push(await Offense.create({ parentId: requester.uuid, offenseType, outcome: 'SUBMITTED' } as Types.OffenseInterface, { transaction }) as OffenseRecord)
+        allOffenses.push(await Offense.create({ parentId: requester.uuid, offenseType, outcome: 'SUBMITTED' } as Types.OffenseInterface, { transaction }) as Types.OffenseRecord)
       }
     }
 
@@ -100,7 +95,7 @@ export const createRequest = asyncHandler(async (req: Request<{}, {}, CreateBody
 
   const first = created.requesters[0]
 
-  // The confirmation goes out in the background: the defendant's submission never waits on, or fails because of, the email
+  // Sent in the background: the submission never waits on or fails because of the email
   void sendConfirmationEmail(first.email, { number: groupNumber ?? first.requestNumber!, citationNumber: first.citationNumber, spanish: first.spanish })
 
   res.status(201).json({
@@ -115,13 +110,12 @@ export const createRequest = asyncHandler(async (req: Request<{}, {}, CreateBody
   })
 })
 
-//@desc    The defendant proves it is their request by confirming email and phone; returns a short-lived token
-//@route   POST /api/v2/legal/traffic-citation/public/request/:id/verify   (:id is the request number, or the uuid)
+//@desc    Confirm email and phone for a request; returns a short-lived token
+//@route   POST /api/v2/legal/traffic-citation/public/request/:id/verify   (:id is a request number, group number or uuid)
 //@access  Public (rate limited per IP and per request)
 export const verifyRequest = asyncHandler(async (req: Request<{ id: string }, {}, { email: string, phone: string }>, res: Response, next: NextFunction) => {
   const { email, phone } = req.body
 
-  // The link carries a request number or a group number (2026-K7M2); a uuid still works so older links keep working
   const found = await resolveRequest(req.params.id)
 
   // Any request in a linked group may be confirmed with its own email and phone
@@ -136,7 +130,7 @@ export const verifyRequest = asyncHandler(async (req: Request<{ id: string }, {}
   res.status(200).json({ success: true, data: { token: signRequesterToken(member.uuid) } })
 })
 
-//@desc    The defendant's own request: offenses with outcomes, amounts, the More info note and files. No license, DOB, phone or staff identities.
+//@desc    The defendant's own request: offenses with outcomes, amounts, the More info note and files (no license, DOB, phone or staff identities)
 //@route   GET /api/v2/legal/traffic-citation/public/me
 //@access  Requester token
 export const getMe = asyncHandler(async (req: Request, res: Response) => {
@@ -145,7 +139,7 @@ export const getMe = asyncHandler(async (req: Request, res: Response) => {
 
   const [offenses, attachments] = await Promise.all([
     offensesOf(members),
-    Attachment.findAll({ where: visibleToRequester(members.map(member => member.uuid)), order: [['createdAt', 'asc']] }) as Promise<AttachmentRecord[]>
+    Attachment.findAll({ where: visibleToRequester(members.map(member => member.uuid)), order: [['createdAt', 'asc']] }) as Promise<Types.AttachmentRecord[]>
   ])
 
   const types = new Set(members.map(member => member.requestType))
@@ -177,14 +171,14 @@ export const getMe = asyncHandler(async (req: Request, res: Response) => {
   })
 })
 
-//@desc    List the requester's non-internal attachments (without file contents)
+//@desc    List the requester's non-internal attachments (no file contents)
 //@route   GET /api/v2/legal/traffic-citation/public/attachment
 //@access  Requester token
 export const getAttachments = asyncHandler(async (req: Request, res: Response) => {
   const attachments = await Attachment.findAll({
     where: visibleToRequester(req.requesterGroup!.members.map(member => member.uuid)),
     order: [['createdAt', 'asc']]
-  }) as AttachmentRecord[]
+  }) as Types.AttachmentRecord[]
 
   res.status(200).json({
     success: true,
@@ -201,7 +195,7 @@ export const createAttachment = asyncHandler(async (req: Request<{ uuid: string 
 
   const memberIds = req.requesterGroup!.members.map(member => member.uuid)
 
-  const offense = await Offense.findOne({ where: { uuid: req.params.uuid, parentId: { [Op.in]: memberIds } } }) as OffenseRecord | null
+  const offense = await Offense.findOne({ where: { uuid: req.params.uuid, parentId: { [Op.in]: memberIds } } }) as Types.OffenseRecord | null
 
   if(!offense) {
     return next(new ErrorResponse('That offense does not belong to your request', 404))
@@ -211,9 +205,10 @@ export const createAttachment = asyncHandler(async (req: Request<{ uuid: string 
     return next(new ErrorResponse('This offense has already been decided', 409))
   }
 
-  const latestDecision = await Approval.findOne({ 
-    where: { parentId: offense.uuid }, 
-    order: [['createdAt', 'desc']] }) as (Model<Types.ApprovalInterface> & Types.ApprovalInterface) | null
+  const latestDecision = await Approval.findOne({
+    where: { parentId: offense.uuid },
+    order: [['createdAt', 'desc']]
+  }) as Types.ApprovalRecord | null
 
   const alreadySent = await Attachment.count({
     where: {
@@ -233,7 +228,7 @@ export const createAttachment = asyncHandler(async (req: Request<{ uuid: string 
   const fileType = detectFileType(file.buffer)!
 
   const created = await sequelize.transaction(async (transaction) => {
-    // Filed under the request the offense is on (in a linked pair that is not always the request the token belongs to)
+    // Filed under the offense's own request (not always the token's request in a linked pair)
     const attachment = await Attachment.create({
       parentId: offense.parentId,
       offenseUuid: offense.uuid,
@@ -245,7 +240,7 @@ export const createAttachment = asyncHandler(async (req: Request<{ uuid: string 
       isInternal: false,
       createdBy: email,
       updatedBy: email
-    } as Types.AttachmentInterface, { transaction }) as AttachmentRecord
+    } as Types.AttachmentInterface, { transaction }) as Types.AttachmentRecord
 
     if(offense.outcome === 'MORE_INFO') {
       await offense.update({ outcome: 'SUBMITTED', updatedBy: email }, { transaction })
@@ -260,8 +255,7 @@ export const createAttachment = asyncHandler(async (req: Request<{ uuid: string 
   })
 })
 
-//@desc    Return the driving school Certificate of Completion (multipart: file field "attachment"). Only once the driving school
-//         request is approved and until staff confirm the certificate; a new upload adds a file, and staff see the newest first.
+//@desc    Upload the driving school Certificate of Completion (multipart: file field "attachment"), once approved and until staff confirm it
 //@route   POST /api/v2/legal/traffic-citation/public/offense/:uuid/certificate
 //@access  Requester token
 export const createCertificate = asyncHandler(async (req: Request<{ uuid: string }>, res: Response, next: NextFunction) => {
@@ -270,7 +264,7 @@ export const createCertificate = asyncHandler(async (req: Request<{ uuid: string
 
   const memberIds = req.requesterGroup!.members.map(member => member.uuid)
 
-  const offense = await Offense.findOne({ where: { uuid: req.params.uuid, parentId: { [Op.in]: memberIds }, offenseType: 'DRIVING_SCHOOL' } }) as OffenseRecord | null
+  const offense = await Offense.findOne({ where: { uuid: req.params.uuid, parentId: { [Op.in]: memberIds }, offenseType: 'DRIVING_SCHOOL' } }) as Types.OffenseRecord | null
 
   if(!offense) {
     return next(new ErrorResponse('That driving school request does not belong to you', 404))
@@ -306,9 +300,9 @@ export const createCertificate = asyncHandler(async (req: Request<{ uuid: string
     kind: 'CERTIFICATE',
     createdBy: email,
     updatedBy: email
-  } as Types.AttachmentInterface) as AttachmentRecord
+  } as Types.AttachmentInterface) as Types.AttachmentRecord
 
-  // The decision history shows each file the defendant sent
+  // The history shows each file sent
   await Approval.create({ parentId: offense.uuid, outcome: 'CERTIFICATE_UPLOADED', amount: null, comment: created.fileName, createdBy: email } as unknown as Types.ApprovalInterface)
 
   res.status(201).json({

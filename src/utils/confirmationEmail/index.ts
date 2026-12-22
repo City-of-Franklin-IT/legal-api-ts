@@ -1,6 +1,5 @@
-// The short "we got your request" email, sent right after the defendant submits (public createRequest). Unlike the staff emails,
-// which the portal builds, this one is built here: the defendant's browser never chooses what is sent or to whom.
-// The wording is a PLACEHOLDER for the court to confirm (2026-12-22); keep it in step with the portal's wording form.
+// The "we got your request" email sent after a public submission. Built here, so the defendant's browser never chooses what is sent or to whom.
+// The wording is a placeholder for the court to confirm.
 
 import logger from '@/utils/logger'
 import { sendMail, getMailConfig, parseRecipients } from '@/utils/graphMail'

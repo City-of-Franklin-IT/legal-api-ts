@@ -4,15 +4,12 @@ import { Attachment } from '@/models/traffic-citation'
 
 // Types
 import { Request, Response, NextFunction } from 'express'
-import { Model } from 'sequelize'
 import * as Types from '@/models/traffic-citation/types'
-
-type AttachmentRecord = Model<Types.AttachmentInterface> & Types.AttachmentInterface
 
 // Only these are ever served inline; anything else is forced to download
 const INLINE_TYPES = ['application/pdf', 'image/jpeg', 'image/png']
 
-export const sendAttachment = (res: Response, attachment: AttachmentRecord) => {
+const sendAttachment = (res: Response, attachment: Types.AttachmentRecord) => {
   const inline = INLINE_TYPES.includes(attachment.contentType)
 
   res.setHeader('Content-Type', inline ? attachment.contentType : 'application/octet-stream')
@@ -26,7 +23,7 @@ export const sendAttachment = (res: Response, attachment: AttachmentRecord) => {
 //@route   GET /api/v2/legal/traffic-citation/attachment/:uuid/download
 //@access  citation.admin
 export const downloadAttachment = asyncHandler(async (req: Request<{ uuid: string }>, res: Response, next: NextFunction) => {
-  const attachment = await Attachment.unscoped().findOne({ where: { uuid: req.params.uuid } }) as AttachmentRecord | null
+  const attachment = await Attachment.unscoped().findOne({ where: { uuid: req.params.uuid } }) as Types.AttachmentRecord | null
 
   if(!attachment) {
     return next(new ErrorResponse(`Unable to return attachment by uuid ${ req.params.uuid }`, 404))

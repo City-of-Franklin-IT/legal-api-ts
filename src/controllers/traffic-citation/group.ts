@@ -17,11 +17,8 @@ const summary = (group: GroupRecord, members: Array<Pick<Types.RequesterInterfac
   members: members.map(({ uuid, requestNumber, requestType }) => ({ uuid, requestNumber, requestType }))
 })
 
-//@desc    Link two requests (or a request and a group) so the defendant sees one status page and is told once, when everything has
-//         been reviewed. Each request keeps its own uuid and request number. Staff choose what to link: the review screen suggests
-//         requests for the same citation, and staff can also link any request by its request or group number (for example when the
-//         defendant did not know the citation number), so the citation is not checked here. If neither is in a group a new one is
-//         made; if one is, the other joins it; two requests that are both in groups must be unlinked first.
+//@desc    Link two requests (or a request and a group) so the defendant sees one status page. The citation is not checked.
+//         A new group is made when neither is in one; otherwise the other joins it. Two grouped requests must be unlinked first.
 //@route   POST /api/v2/legal/traffic-citation/request/:uuid/link   body: { withId }  (request number, group number or uuid)
 //@access  citation.admin
 export const linkRequests = asyncHandler(async (req: Request<{ uuid: string }, {}, { withId?: string }>, res: Response, next: NextFunction) => {
@@ -45,7 +42,7 @@ export const linkRequests = asyncHandler(async (req: Request<{ uuid: string }, {
     let group = a.group ?? b.group
 
     if(!group) {
-      // The earlier request is the one the defendant is contacted on, until staff choose otherwise
+      // The earlier request is the contact until staff choose otherwise
       const [first] = [...a.members, ...b.members].sort((x, y) => x.id - y.id)
 
       group = await RequestGroup.create({
@@ -60,7 +57,7 @@ export const linkRequests = asyncHandler(async (req: Request<{ uuid: string }, {
     const joining = [...a.members, ...b.members].filter(member => member.groupId !== group!.uuid)
 
     for(const member of joining) {
-      // A payable-by date already set on a request is kept for the group when the group has none yet
+      // Keep a request's payable-by date for the group when the group has none yet
       if(member.dueDate && !group.dueDate) await group.update({ dueDate: member.dueDate, updatedBy }, { transaction })
 
       await member.update({ groupId: group.uuid }, { transaction })
@@ -72,9 +69,8 @@ export const linkRequests = asyncHandler(async (req: Request<{ uuid: string }, {
   res.status(200).json({ success: true, data: summary(result.group, result.members) })
 })
 
-//@desc    Take one request out of its group. A group left with one request is dissolved. A payable-by date set on the group stays
-//         with the request that leaves, so it is not lost.
-//@route   POST /api/v2/legal/traffic-citation/request/:uuid/unlink   (:uuid is the request to take out, not the group)
+//@desc    Take one request out of its group; a group left with one request is dissolved. The group's payable-by date stays with the request that leaves.
+//@route   POST /api/v2/legal/traffic-citation/request/:uuid/unlink   (:uuid is the request to take out)
 //@access  citation.admin
 export const unlinkRequest = asyncHandler(async (req: Request<{ uuid: string }>, res: Response, next: NextFunction) => {
   const found = await resolveRequest(req.params.uuid)
@@ -99,7 +95,7 @@ export const unlinkRequest = asyncHandler(async (req: Request<{ uuid: string }>,
     await leaving.update({ groupId: null, dueDate: leaving.dueDate ?? group.dueDate }, { transaction })
 
     if(remaining.length <= 1) {
-      // Nothing left to link: dissolve the group (its answers to "Ready to notify?" stay on the requests they were recorded for)
+      // Nothing left to link: dissolve the group
       for(const member of remaining) await member.update({ groupId: null, dueDate: member.dueDate ?? group.dueDate }, { transaction })
 
       await Notification.update({ groupId: null }, { where: { groupId: group.uuid }, transaction })
@@ -113,7 +109,7 @@ export const unlinkRequest = asyncHandler(async (req: Request<{ uuid: string }>,
 })
 
 //@desc    Choose which request's email and phone the defendant is contacted on
-//@route   PUT /api/v2/legal/traffic-citation/request/:uuid/primary   body: { primaryUuid }   (:uuid is the group or any request in it)
+//@route   PUT /api/v2/legal/traffic-citation/request/:uuid/primary   body: { primaryUuid }
 //@access  citation.admin
 export const setPrimary = asyncHandler(async (req: Request<{ uuid: string }, {}, { primaryUuid?: string }>, res: Response, next: NextFunction) => {
   const found = await resolveRequest(req.params.uuid)

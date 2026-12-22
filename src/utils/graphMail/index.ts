@@ -1,16 +1,6 @@
-// Microsoft Graph mail sender (Node 18+, no dependencies). Same pattern as publicsafety-mcp-server-ts utils/graphMail.ts.
-// Entra app registration, client-credentials flow, Mail.Send *application* permission with admin consent,
-// restricted in Exchange Online to the sender mailbox.
-//
-// Env (read lazily, per call):
-//   GRAPH_TENANT_ID, GRAPH_CLIENT_ID, GRAPH_CLIENT_SECRET, GRAPH_MAIL_SENDER (e.g. no.reply@franklintn.gov)
-// Optional:
-//   GRAPH_LOGIN_HOST (default login.microsoftonline.com), GRAPH_API_HOST (default graph.microsoft.com)
-//   GCC uses the commercial hosts above. GCC High / DoD: login.microsoftonline.us / graph.microsoft.us.
-//
-// Usage:
-//   import { sendMail } from '@/utils/graphMail'
-//   await sendMail({ to: ['a@franklintn.gov'], subject: 'Hi', body: '<b>Hi</b>', html: true })
+// Microsoft Graph mail sender (client-credentials flow, Mail.Send application permission, no dependencies).
+// Env, read per call: GRAPH_TENANT_ID, GRAPH_CLIENT_ID, GRAPH_CLIENT_SECRET, GRAPH_MAIL_SENDER;
+// optional GRAPH_LOGIN_HOST (login.microsoftonline.com), GRAPH_API_HOST (graph.microsoft.com)
 
 const TOKEN_EXPIRY_MARGIN_MS = 60 * 1000
 const REQUEST_TIMEOUT_MS = 30 * 1000

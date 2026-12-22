@@ -5,7 +5,7 @@ const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
 const REQUEST_NUMBER = /^\d{4}-[A-HJ-NP-Z2-9]{4}$/
 
-//@desc    A request number such as 2026-K7M2: the year, then four characters that are easy to read out on the phone
+//@desc    A request number such as 2026-K7M2: the year, then four characters easy to read out on the phone
 export const generateRequestNumber = (year: number = new Date().getFullYear()) => {
   let suffix = ''
 

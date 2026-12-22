@@ -8,11 +8,8 @@ import { sequelize, Requester, RequestGroup, Offense, Approval, Attachment } fro
 
 // Types
 import { Request, Response, NextFunction } from 'express'
-import { Model } from 'sequelize'
 import { ControllerResponse } from '@/controllers/types'
 import * as Types from '@/models/traffic-citation/types'
-
-type OffenseRecord = Model<Types.OffenseInterface> & Types.OffenseInterface
 
 const CORRECTABLE_OUTCOMES: Types.Outcome[] = ['APPROVED', 'NOT_APPROVED', 'MORE_INFO']
 
@@ -27,22 +24,19 @@ const OWES_MONEY: Types.Outcome[] = ['NOT_APPROVED', 'REDUCED']
 
 type DecisionBody = { outcome?: Types.Outcome, amount?: number | string | null, comment?: string | null, dueDate?: string | null, citationNumber?: string | null }
 
-// A driving school approval carries what goes into the approval email: court fees owed (they join the total, so an amount is
-// always given, $0 included), the date (the driving school deadline and the date the fees are due) and the citation number
+// A driving school approval also takes the court fees owed ($0 allowed), the due date and the citation number
 const isDrivingSchoolApproval = (offenseType: Types.OffenseType, outcome: Types.Outcome) => offenseType === 'DRIVING_SCHOOL' && outcome === 'APPROVED'
 
 //@desc    Record a staff decision on one offense: appends a history row and updates the offense's current outcome.
-//         A driving school approval also takes the court fees owed, the due date (saved as the request's payable-by date, or the
-//         group's when linked) and the citation number (saved on the request), all in the same transaction as the decision.
-//         A driving school decision may still carry a letter (multipart, file field "attachment"): it is stored as an
-//         internal attachment (the defendant never sees it in the portal). The staff screen no longer sends one.
+//         A driving school approval also saves the due date (the group's when linked) and the citation number on the request.
+//         A driving school decision may carry a letter (multipart, field "attachment"), stored as an internal attachment.
 //@route   POST /api/v2/legal/traffic-citation/offense/:uuid/decision
 //@access  citation.admin
 export const createDecision = asyncHandler(async (req: Request<{ uuid: string }, {}, DecisionBody>, res: Response<ControllerResponse & { data: Types.OffenseInterface }>, next: NextFunction) => {
   const { outcome, amount, comment, dueDate, citationNumber } = req.body
   const file = req.file
 
-  const offense = await Offense.findOne({ where: { uuid: req.params.uuid } }) as OffenseRecord | null
+  const offense = await Offense.findOne({ where: { uuid: req.params.uuid } }) as Types.OffenseRecord | null
 
   if(!offense) {
     return next(new ErrorResponse(`Unable to find offense by uuid ${ req.params.uuid }`, 404))
@@ -112,16 +106,16 @@ export const createDecision = asyncHandler(async (req: Request<{ uuid: string },
       outcome,
       amount: cleanAmount,
       staffNote: outcome === 'MORE_INFO' ? cleanComment : null,
-      // Leaving Approved takes back the confirmed certificate; approving again (new fees, say) keeps it
+      // Leaving Approved takes back the confirmed certificate
       ...(offense.offenseType === 'DRIVING_SCHOOL' && outcome !== 'APPROVED' ? { certificateReceivedAt: null, certificateReceivedBy: null, certificateApprovedAt: null, certificateApprovedBy: null } : {}),
       updatedBy
     }, { transaction })
 
     if(approval) {
-      const requester = await Requester.findOne({ where: { uuid: offense.parentId }, transaction }) as (Model<Types.RequesterInterface> & Types.RequesterInterface) | null
+      const requester = await Requester.findOne({ where: { uuid: offense.parentId }, transaction }) as Types.RequesterRecord | null
 
       if(requester) {
-        // One payable-by date: a linked group has its own, which covers every request in it
+        // A linked group has one payable-by date for every request in it
         if(requester.groupId) {
           await RequestGroup.update({ dueDate, updatedBy }, { where: { uuid: requester.groupId }, transaction })
         }
@@ -151,24 +145,30 @@ export const createDecision = asyncHandler(async (req: Request<{ uuid: string },
   res.status(201).json({ success: true, data: offense })
 })
 
-//@desc    Confirm (or take back) that the driving school Certificate of Completion was received. Staff can confirm without an
-//         upload: the court also takes certificates by hand, fax, email and mail. Body: { received?: boolean }, default true.
+// For the certificate routes: the driving school offense, once approved. Sends the error and returns null otherwise.
+const findApprovedDrivingSchool = async (uuid: string, next: NextFunction) => {
+  const offense = await Offense.findOne({ where: { uuid } }) as Types.OffenseRecord | null
+
+  if(!offense) {
+    next(new ErrorResponse(`Unable to find offense by uuid ${ uuid }`, 404))
+  } else if(offense.offenseType !== 'DRIVING_SCHOOL') {
+    next(new ErrorResponse('Only a driving school request has a certificate', 400))
+  } else if(offense.outcome !== 'APPROVED') {
+    next(new ErrorResponse('The driving school request must be approved first', 409))
+  } else {
+    return offense
+  }
+
+  return null
+}
+
+//@desc    Confirm (or take back) that the driving school Certificate of Completion was received; no upload is needed. Body: { received?: boolean }, default true.
 //@route   POST /api/v2/legal/traffic-citation/offense/:uuid/certificate
 //@access  citation.admin
 export const setCertificateReceived = asyncHandler(async (req: Request<{ uuid: string }, {}, { received?: boolean }>, res: Response<ControllerResponse & { data: Types.OffenseInterface }>, next: NextFunction) => {
-  const offense = await Offense.findOne({ where: { uuid: req.params.uuid } }) as OffenseRecord | null
+  const offense = await findApprovedDrivingSchool(req.params.uuid, next)
 
-  if(!offense) {
-    return next(new ErrorResponse(`Unable to find offense by uuid ${ req.params.uuid }`, 404))
-  }
-
-  if(offense.offenseType !== 'DRIVING_SCHOOL') {
-    return next(new ErrorResponse('Only a driving school request has a certificate', 400))
-  }
-
-  if(offense.outcome !== 'APPROVED') {
-    return next(new ErrorResponse('The driving school request must be approved first', 409))
-  }
+  if(!offense) return
 
   const received = req.body.received !== false
   const { updatedBy } = editorTracking(req)
@@ -179,12 +179,12 @@ export const setCertificateReceived = asyncHandler(async (req: Request<{ uuid: s
     await offense.update({
       certificateReceivedAt: received ? new Date() : null,
       certificateReceivedBy: received ? updatedBy : null,
-      // Taking back "received" also takes back the approval that rested on it
+      // Taking back "received" also takes back the approval
       ...(received ? {} : { certificateApprovedAt: null, certificateApprovedBy: null }),
       updatedBy
     }, { transaction })
 
-    // The history keeps who confirmed (or took back) the certificate and when; confirming twice adds nothing
+    // Confirming twice adds no history row
     if(changed) {
       await Approval.create({ parentId: offense.uuid, outcome: received ? 'CERTIFICATE_RECEIVED' : 'CERTIFICATE_UNDONE', amount: null, comment: null, createdBy: updatedBy } as unknown as Types.ApprovalInterface, { transaction })
     }
@@ -193,24 +193,13 @@ export const setCertificateReceived = asyncHandler(async (req: Request<{ uuid: s
   res.status(200).json({ success: true, data: offense })
 })
 
-//@desc    The court approves (or takes back approval of) the driving school Certificate of Completion after reviewing it. Approving
-//         also marks it received. Body: { approved?: boolean }, default true. Telling the defendant is a separate answer (a notification).
+//@desc    Approve (or take back approval of) the driving school Certificate of Completion; approving also marks it received. Body: { approved?: boolean }, default true.
 //@route   POST /api/v2/legal/traffic-citation/offense/:uuid/certificate/approval
 //@access  citation.admin
 export const setCertificateApproved = asyncHandler(async (req: Request<{ uuid: string }, {}, { approved?: boolean }>, res: Response<ControllerResponse & { data: Types.OffenseInterface }>, next: NextFunction) => {
-  const offense = await Offense.findOne({ where: { uuid: req.params.uuid } }) as OffenseRecord | null
+  const offense = await findApprovedDrivingSchool(req.params.uuid, next)
 
-  if(!offense) {
-    return next(new ErrorResponse(`Unable to find offense by uuid ${ req.params.uuid }`, 404))
-  }
-
-  if(offense.offenseType !== 'DRIVING_SCHOOL') {
-    return next(new ErrorResponse('Only a driving school request has a certificate', 400))
-  }
-
-  if(offense.outcome !== 'APPROVED') {
-    return next(new ErrorResponse('The driving school request must be approved first', 409))
-  }
+  if(!offense) return
 
   const approved = req.body.approved !== false
   const { updatedBy } = editorTracking(req)
