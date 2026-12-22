@@ -11,6 +11,9 @@ export type OffenseType = typeof OFFENSE_TYPES[number]
 export const OUTCOMES = ['SUBMITTED', 'UNDER_REVIEW', 'CANCELLED', 'APPROVED', 'NOT_APPROVED', 'REDUCED', 'MORE_INFO', 'NOT_APPROVED_HISTORY', 'NOT_APPROVED_CHARGE'] as const
 export type Outcome = typeof OUTCOMES[number]
 
+// Outcomes that can carry a message to the defendant (required for MORE_INFO, optional for the rest)
+export const MESSAGE_OUTCOMES: Outcome[] = ['MORE_INFO', 'NOT_APPROVED', 'REDUCED', 'NOT_APPROVED_HISTORY', 'NOT_APPROVED_CHARGE']
+
 // attachment.kind: NULL is ordinary proof; CERTIFICATE is the defendant's driving school Certificate of Completion
 export const ATTACHMENT_KINDS = ['CERTIFICATE'] as const
 export type AttachmentKind = typeof ATTACHMENT_KINDS[number]

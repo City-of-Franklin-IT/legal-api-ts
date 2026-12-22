@@ -160,7 +160,7 @@ export const getMe = asyncHandler(async (req: Request, res: Response) => {
         offenseType: offense.offenseType,
         outcome: offense.outcome,
         amount: offense.amount,
-        staffNote: offense.outcome === 'MORE_INFO' ? offense.staffNote : null,
+        staffNote: Types.MESSAGE_OUTCOMES.includes(offense.outcome) ? offense.staffNote : null,
         certificateReceivedAt: offense.offenseType === 'DRIVING_SCHOOL' ? offense.certificateReceivedAt : null,
         certificateApprovedAt: offense.offenseType === 'DRIVING_SCHOOL' ? offense.certificateApprovedAt : null,
         attachments: attachments

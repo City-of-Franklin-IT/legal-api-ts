@@ -105,7 +105,7 @@ export const createDecision = asyncHandler(async (req: Request<{ uuid: string },
     await offense.update({
       outcome,
       amount: cleanAmount,
-      staffNote: outcome === 'MORE_INFO' ? cleanComment : null,
+      staffNote: Types.MESSAGE_OUTCOMES.includes(outcome) ? cleanComment : null,
       // Leaving Approved takes back the confirmed certificate
       ...(offense.offenseType === 'DRIVING_SCHOOL' && outcome !== 'APPROVED' ? { certificateReceivedAt: null, certificateReceivedBy: null, certificateApprovedAt: null, certificateApprovedBy: null } : {}),
       updatedBy
