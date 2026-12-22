@@ -46,10 +46,11 @@ const TEXT = {
 const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!)
 
 /** Where the status page lives. Empty (the link is left out) when TRAFFIC_CITATION_PUBLIC_URL is not set. */
-const statusLinkOf = (number: string): string => {
+const statusLinkOf = (number: string, spanish: boolean): string => {
   const base = (process.env.TRAFFIC_CITATION_PUBLIC_URL ?? '').trim().replace(/\/+$/, '')
 
-  return base ? `${ base }/request/${ encodeURIComponent(number) }` : ''
+  // ?lang=es opens the page in Spanish, even at its sign-in step
+  return base ? `${ base }/request/${ encodeURIComponent(number) }${ spanish ? '?lang=es' : '' }` : ''
 }
 
 const cell = (text: string, value: string, last: boolean): string =>
@@ -57,7 +58,7 @@ const cell = (text: string, value: string, last: boolean): string =>
 
 export const confirmationEmail = ({ number, citationNumber, spanish }: ConfirmationInput): { subject: string, html: string } => {
   const text = TEXT[spanish ? 'es' : 'en']
-  const link = statusLinkOf(number)
+  const link = statusLinkOf(number, !!spanish)
   const citation = citationNumber?.trim()
   // Side by side; the shared .col rule stacks them on a phone
   const rows = `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>${ cell(text.request, number, !citation) }${ citation ? cell(text.citation, citation, true) : '' }</tr></table>`
