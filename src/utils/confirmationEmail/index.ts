@@ -21,9 +21,9 @@ const TEXT = {
     intro: 'Court staff will review it, and we will email you when there is an update. You do not need to do anything else right now.',
     request: 'REQUEST #',
     citation: 'CITATION #',
-    button: 'Check your request status',
+    bar: 'Check your request status on-line:',
+    button: 'Open status page',
     signIn: 'To open it, sign in with the email address and phone number you gave when you submitted your request. Keep this email: it has your request number and the link.',
-    orCopy: 'Or open this link:',
     questions: "Questions? Call the Court Clerk's office at 615-794-5362 or email",
     preheader: 'We received your request. Use the link in this email to check its status.',
     lang: 'en'
@@ -35,9 +35,9 @@ const TEXT = {
     intro: 'El personal de la Corte la revisará y le enviaremos un correo electrónico cuando haya novedades. Por ahora no necesita hacer nada más.',
     request: 'SOLICITUD #',
     citation: 'CITACIÓN #',
-    button: 'Ver el estado de su solicitud',
+    bar: 'Vea el estado de su solicitud en línea:',
+    button: 'Abrir página de estado',
     signIn: 'Para abrirla, inicie sesión con el correo electrónico y el número de teléfono que dio al enviar su solicitud. Guarde este correo: tiene su número de solicitud y el enlace.',
-    orCopy: 'O abra este enlace:',
     questions: '¿Preguntas? Llame a la oficina del Secretario de la Corte al 615-794-5362 o escriba a',
     preheader: 'Recibimos su solicitud. Use el enlace de este correo para ver su estado.',
     lang: 'es'
@@ -60,8 +60,9 @@ export const confirmationEmail = ({ number, citationNumber, spanish }: Confirmat
   const text = TEXT[spanish ? 'es' : 'en']
   const link = statusLinkOf(number)
   const rows = label(text.request, number) + (citationNumber?.trim() ? label(text.citation, citationNumber.trim()) : '')
+  // Same bar as the payment email's pay link: the label on the left, the button on the right (stacked on a phone)
   const action = link
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:14px;"><tr><td align="center" bgcolor="#00488a" style="background-color:#00488a;border-radius:5px;padding:10px 20px;"><a href="${ escapeHtml(link) }" style="display:block;color:#ffffff;font-weight:bold;font-size:15px;text-decoration:none;"><span style="color:#ffffff;">${ text.button }</span></a></td></tr></table><p style="margin:10px 0 0 0;font-size:13px;color:#374151;">${ text.orCopy }<br><a href="${ escapeHtml(link) }" style="color:#0563c1;">${ escapeHtml(link) }</a></p>`
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:14px;background-color:#eef4fa;border-radius:6px;"><tr><td class="col" valign="middle" style="padding:12px 16px;"><span style="font-size:15px;font-weight:bold;font-style:italic;color:#0b2f6b;">${ text.bar } </span></td><td class="col col-last mobile-btn-cell" align="right" valign="middle" style="padding:12px 16px;"><table role="presentation" class="mobile-btn" align="right" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="#00488a" style="background-color:#00488a;border-radius:5px;padding:10px 20px;"><a href="${ escapeHtml(link) }" style="display:block;color:#ffffff;font-weight:bold;font-size:15px;text-decoration:none;"><span style="color:#ffffff;">${ text.button }</span></a></td></tr></table></td></tr></table>`
     : ''
 
   const html = `<!DOCTYPE html>
@@ -71,7 +72,13 @@ export const confirmationEmail = ({ number, citationNumber, spanish }: Confirmat
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${ text.title }</title>
 <style>
-@media only screen and (max-width:540px){ .outer-pad{padding:18px 16px !important;} }
+@media only screen and (max-width:540px){
+  .col{display:block !important;width:100% !important;box-sizing:border-box !important;padding-right:0 !important;padding-bottom:10px !important;}
+  .col-last{padding-bottom:0 !important;}
+  .outer-pad{padding:18px 16px !important;}
+  .mobile-btn-cell{text-align:left !important;padding-top:0 !important;padding-left:16px !important;padding-right:16px !important;padding-bottom:14px !important;}
+  .mobile-btn{width:100% !important;}
+}
 @media (prefers-color-scheme:dark){
   .light-img{display:none !important;}
   .dark-wrap{display:block !important;max-height:none !important;overflow:visible !important;line-height:normal !important;font-size:inherit !important;}
