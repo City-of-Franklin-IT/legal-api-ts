@@ -52,13 +52,15 @@ const statusLinkOf = (number: string): string => {
   return base ? `${ base }/request/${ encodeURIComponent(number) }` : ''
 }
 
-const label = (text: string, value: string): string =>
-  `<div style="padding:0 0 10px 0;"><span style="font-size:12px;font-weight:bold;color:#6b7280;letter-spacing:0.4px;">${ text }</span><br><span style="font-size:16px;font-weight:bold;color:#000000;">${ escapeHtml(value) }</span></div>`
+const cell = (text: string, value: string, last: boolean): string =>
+  `<td class="col${ last ? ' col-last' : '' }" valign="top" style="padding:0 24px 10px 0;"><span style="font-size:12px;font-weight:bold;color:#6b7280;letter-spacing:0.4px;">${ text }</span><br><span style="font-size:16px;font-weight:bold;color:#000000;">${ escapeHtml(value) }</span></td>`
 
 export const confirmationEmail = ({ number, citationNumber, spanish }: ConfirmationInput): { subject: string, html: string } => {
   const text = TEXT[spanish ? 'es' : 'en']
   const link = statusLinkOf(number)
-  const rows = label(text.request, number) + (citationNumber?.trim() ? label(text.citation, citationNumber.trim()) : '')
+  const citation = citationNumber?.trim()
+  // Side by side; the shared .col rule stacks them on a phone
+  const rows = `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>${ cell(text.request, number, !citation) }${ citation ? cell(text.citation, citation, true) : '' }</tr></table>`
   // Same bar as the payment email's pay link: the label on the left, the button on the right (stacked on a phone)
   const action = link
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:14px;background-color:#eef4fa;border-radius:6px;"><tr><td class="col" valign="middle" style="padding:12px 16px;"><span style="font-size:15px;font-weight:bold;font-style:italic;color:#0b2f6b;">${ text.bar } </span></td><td class="col col-last mobile-btn-cell" align="right" valign="middle" style="padding:12px 16px;"><table role="presentation" class="mobile-btn" align="right" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="#00488a" style="background-color:#00488a;border-radius:5px;padding:10px 20px;"><a href="${ escapeHtml(link) }" style="display:block;color:#ffffff;font-weight:bold;font-size:15px;text-decoration:none;"><span style="color:#ffffff;">${ text.button }</span></a></td></tr></table></td></tr></table>`
